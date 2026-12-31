@@ -2,14 +2,14 @@
 
 用中文终端界面管理 Xboard 节点。每个节点有独立的配置、进程和运行状态。改端口、更新证书或停用一个节点时，其他节点继续运行。
 
-[Linux 下载](https://github.com/winterlzd/V2bX-rust/releases/tag/rust-v0.3.0) · [安装脚本](install.sh) · [迁移与配置](RUST.md) · [构建记录](https://github.com/winterlzd/V2bX-rust/actions/workflows/rust-linux.yml)
+[Linux 下载](https://github.com/winterlzd/V2bX-rust/releases/tag/rust-v0.3.1) · [安装脚本](install.sh) · [迁移与配置](RUST.md) · [构建记录](https://github.com/winterlzd/V2bX-rust/actions/workflows/rust-linux.yml)
 
 ## 一键安装
 
 在使用 systemd 的 Linux AMD64 或 ARM64 节点机上，以 root 执行以下命令。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.3.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.3.1/install.sh | sh
 ```
 
 脚本从 GitHub Release 下载对应架构的安装包，校验 SHA-256，安装并启动 `v2bx-rust.service`。重复运行会保留节点配置并重启新版服务。原有 `V2bX` 服务、`v2bx` 命令和 `/etc/V2bX/` 配置均保留。非 root 用户可把管道末尾的 `sh` 改为 `sudo sh`。
@@ -32,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.3.0/ins
 先备份数据库。以下命令适配 Docker Compose 的 Xboard，要求主机有 Python 3、Node.js、Docker Compose 和 `curl`。将 `/root/Xboard` 换成实际 Compose 目录，默认容器为 `xboard-xboard-1`。从 0.2.0 升级时也要执行，才能同步其他节点已占用的设备名额。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.3.0/install.sh | sh -s -- --xboard /root/Xboard
+curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.3.1/install.sh | sh -s -- --xboard /root/Xboard
 ```
 
 此适配针对管理端入口 `assets/index-CEIYH7i8.js`。安装器检查源文件，生成带新文件名的前端资源，扩展 Xboard 的协议校验、订阅和 UniProxy，创建地址分配表，再重载 Octane。版本不匹配或已有 Compose 覆盖文件时会停止。升级面板前请阅读[兼容与回退说明](RUST.md#xboard-原生-tsubasa)。
@@ -44,7 +44,7 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.3.0/ins
 安装或升级原生节点请使用下面的命令。它会额外安装 [Tsubasa 314.03](https://github.com/AFK-in-RL/tsubasa) 和带用户限制的独立服务端 `tsubasa-xboard`。两者适用 **PolyForm Noncommercial 1.0.0**，商业使用需另行获得授权。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.3.0/install.sh | sh -s -- --tsubasa
+curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.3.1/install.sh | sh -s -- --tsubasa
 ```
 
 在 `v2bx-rust` 中选择 `tsubasa`，填写面板地址、节点 ID、通信密钥和面板中相同的 TUN 网关。确保机器支持 `/dev/net/tun` 和网络管理权限，放行服务端 UDP 端口。启动网关会启用转发和 NAT。跨主机连接面板请使用 HTTPS。

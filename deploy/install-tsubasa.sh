@@ -14,7 +14,7 @@ curl -fsSL --retry 3 "https://github.com/AFK-in-RL/tsubasa/releases/download/v31
 echo "$digest  package.tgz" | sha256sum -c -
 tar -xzf package.tgz --strip-components=1
 name=tsubasa-xboard-linux-$arch.tar.gz
-base=https://github.com/winterlzd/V2bX-rust/releases/download/rust-v0.3.0
+base=https://github.com/winterlzd/V2bX-rust/releases/download/rust-v0.3.1
 curl -fsSL --retry 3 "$base/$name.sha256" -o "$name.sha256"
 curl -fsSL --retry 3 "$base/$name" -o "$name"
 digest=$(awk -v f="$name" '$2==f {print $1}' "$name.sha256")
