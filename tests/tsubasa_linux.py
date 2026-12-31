@@ -23,7 +23,7 @@ def query(action, **params):
         bridge.stdin.write(json.dumps(dict(action=action, **params)) + '\n')
         bridge.stdin.flush()
         reply = bridge.stdout.readline()
-        if not reply.startswith(('[', '{', '"', '0', '1')):
+        if not reply.startswith(('[', '{', '"')) and not reply.strip().isdigit():
             raise RuntimeError('Xboard fixture failed')
         return json.loads(reply)
 
