@@ -1,0 +1,82 @@
+# V2bX Rust 版
+
+`v2bx` 提供中文终端界面和 Tokio 节点服务。每个节点保存为 `/etc/v2bx/nodes.d/` 下的一个 JSON 文件。修改文件后服务在约一秒内发现变化，只重新同步对应节点。原有 `/etc/V2bX/config.json` 和 `V2bX` 服务保持独立。
+
+## Linux 安装
+
+从 GitHub Actions 的 **Rust Linux** 下载 `v2bx-rust-linux-amd64` 或 `v2bx-rust-linux-arm64`，先解开 Actions 的 ZIP。下面以 amd64 为例。
+
+```sh
+sha256sum -c v2bx-rust-linux-amd64.tar.gz.sha256
+tar xzf v2bx-rust-linux-amd64.tar.gz
+cd v2bx-rust-linux-amd64
+sudo sh install.sh
+sudo v2bx
+```
+
+已有 V2bX 配置可用 `sudo v2bx import /etc/V2bX/config.json` 导入一次。导入保留节点高级选项及对应的 `CoreConfig`，不会覆盖已有节点。先把 `Include` 展开为实际节点。各核心引用的地理数据、路由文件及 `OriginalPath` 仍需在原路径可读。新安装从 TUI 创建节点即可。
+
+```sh
+sudo v2bx check
+sudo v2bx check --ports
+sudo systemctl enable --now v2bx-rust
+sudo v2bx list
+sudo journalctl -u v2bx-rust -f
+```
+
+`check` 只拉取配置和检查证书，内联 PEM 会保存到节点私有目录。`--ports` 额外尝试实际绑定，适合启动前使用，正在运行的本服务也会占用端口。若迁移时旧服务仍在监听，请先规划切换时间，或在新节点设置独立测试地址及端口。安装脚本不会停止旧服务。更新二进制后需 `sudo systemctl restart v2bx-rust`。
+
+## 操作与配置
+
+| 位置 | 按键 | 操作 |
+|---|---|---|
+| 列表 | ↑ ↓、Enter | 选择、编辑一个节点 |
+| 列表 | A、C | 新建、复制已有参数并清空 ID 和端口 |
+| 列表 | 空格、D 后按 Y | 启停、确认删除选中节点 |
+| 编辑 | Tab、↑ ↓、← → | 切换字段、切换选项或移动光标 |
+| 编辑 | Ctrl+U、Ctrl+S、Esc | 清空当前字段、保存、取消 |
+| 列表 | Q | 退出界面，后台继续运行 |
+
+所有命令支持 `-d 目录`。自定义目录首次创建时权限为 `0700`，TUI 通过同目录临时文件原子替换，配置和私钥文件权限为 `0600`。请保护备份与 `.state` 目录，删除配置不会清除已生成的证书。单个节点示例如下。
+
+```json
+{
+  "Name": "东京 01",
+  "ApiHost": "https://panel.example.org",
+  "ApiKey": "填写面板节点通信密钥",
+  "NodeType": "vless",
+  "NodeID": 7,
+  "Core": "sing",
+  "CertConfig": {"CertMode": "panel"}
+}
+```
+
+- 省略 `ListenIP`、`ListenPort` 时使用面板的 `listen_ip`、`server_port`，地址缺省为 `0.0.0.0`。本地覆盖仅影响实际监听。若使用端口映射，客户端仍连接面板公布的端口。
+- 端口按 TCP、UDP 分别检查。新端口就绪后才关闭旧监听。占用或面板异常时保留旧服务，10 秒后重试。相同端口的配置变动需短暂重启该节点，启动失败尝试恢复先前快照。单机无法让两个同地址、同传输协议的服务独占同一端口。
+- `panel`、旧配置的 `none` 或未指定证书来源时读取 `cert_config`。`content` 和包含 PEM 的 `self` 会先检查 `cert_content` 与 `key_content` 是否配对。面板 `file` 默认限于 `/etc/V2bX`、`/etc/v2bx`、`/etc/letsencrypt` 和 `/etc/ssl`。明确设置本地 `file`、`self`、`http`、`dns` 优先。`file` 需绝对路径 `CertFile`、`KeyFile`。ACME 选项使用 `CertDomain`、`Email`，DNS 还需要 `Provider` 和本地 `DNSEnv`。TLS 缺证书时拒绝降级。Reality 单独读取 `tls_settings`，无需 TLS 文件。配对检查不验证公信链或有效期。
+- `vless`、`vmess`、`shadowsocks`、`trojan`、`hysteria`、`hysteria2`、`tuic`、`anytls` 根据原有核心能力选择 `sing`、`xray` 或 `hysteria2`。Rust 负责面板快照、条件请求、端口和进程生命周期。每个传统节点由一个 `v2bx-core` Go 进程处理转发、用户同步、限速、ACME 和上报。独立进程增加常驻开销，换取节点故障隔离。共享的自定义入站、缓存数据库和可写文件需要按节点拆分。
+
+## Xboard 的 Tsubasa 插件
+
+适用于带 `App\Services\Plugin\PluginManager`、Sanctum 管理员认证的 Xboard。插件单独建表 `v2bx_tsubasa_nodes`，不改面板内置协议表、订阅生成器或打包后的前端。部署前备份数据库。复制 `xboard/Tsubasa` 到面板的持久化 `plugins/Tsubasa`，在插件管理中安装并启用 `tsubasa`。使用 Octane 时在面板应用目录执行 `php artisan octane:reload`。
+
+1. 在面板管理后台登录，同一域名打开 `/api/v1/tsubasa/console`。控制台沿用后台的 `XBOARD_ACCESS_TOKEN` 会话。新增节点，设置监听端口、模式、FEC 和至少 16 位随机隧道密码。密码使用 Laravel `Crypt` 加密存放，编辑时留空保留。列表显示最近拉取时间，实际监听结果看后端 TUI。
+2. 在节点机器上执行 `sudo sh install-tsubasa.sh`。它从 [上游](https://github.com/AFK-in-RL/tsubasa) 单独下载 314.03，校验 SHA-256 并安装服务端及许可文件。上游采用 **PolyForm Noncommercial 1.0.0**，商业用途需要作者单独授权。
+3. 在 TUI 中选择 `tsubasa`，填写插件页 ID、面板地址和 Xboard 节点通信密钥。后端通过 `GET /api/v1/server/tsubasa/{id}/config` 和 Bearer 认证拉取，默认间隔 15 秒。跨主机务必使用 HTTPS。停用或删除后，下次成功拉取会停止该监听。
+4. UDP 模式将 `tsubasa-server` 的流量送往指定上游，如 `127.0.0.1:51820`。非回环上游还需在本地节点 JSON 中设置完全一致的 `AllowedUpstream`。客户端用 `tsubasa-client`，配置相同隧道密码和 FEC。TUN 模式需显式填写 `TunAddress`，如 `10.9.0.1/24`，使用 `tsubasa-tun -mode server -gateway -streams -multi`，需要 Linux TUN、网络管理权限和不冲突的私网。网关会改变主机转发与 NAT。自行放行所选 UDP 端口。
+
+Tsubasa 使用节点共享隧道密码，未接入 Xboard 按用户流量计费或订阅分发。客户端无需知道面板通信密钥。卸载时先停用后端节点，再禁用插件。别在节点运行时直接删除插件，否则面板不可达时后端会保留上次有效配置。
+
+## 构建与测试
+
+在 Linux 使用 Rust stable、Go 1.26.4、OpenSSL 和 Python 3。`.github/workflows/rust-linux.yml` 对两个架构分别执行格式、Clippy、单元测试和真实 VLESS 回环测试，生成 tar.gz 及校验文件。可通过 `workflow_dispatch` 手动触发。原来的 Go 工作流仍独立保留。
+
+```sh
+cargo test --locked
+cargo build --release --locked
+export CGO_ENABLED=0 GOEXPERIMENT=jsonv2
+export GOFLAGS=-tags=http2legacy,sing,xray,hysteria2,with_quic,with_grpc,with_utls,with_wireguard,with_acme,with_gvisor
+go test -short ./...
+go build -trimpath -ldflags='-s -w' -o target/release/v2bx-core ./worker
+python3 tests/linux_smoke.py target/release
+```

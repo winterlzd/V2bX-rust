@@ -1,3 +1,5 @@
+> **[Rust 版安装与迁移](RUST.md)** · 中文 TUI、按节点管理、Xboard 证书与端口同步、Tsubasa 扩展。Linux 构建见 GitHub Actions 的 **Rust Linux**。下文为原版 Go 程序的说明。
+
 <div align="center">
 
 <img src="logo.png" alt="V2bX" width="140">

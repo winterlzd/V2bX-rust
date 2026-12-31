@@ -1,3 +1,5 @@
+> **[Rust supervisor and Chinese TUI](RUST.md)** · Per-node configuration, Xboard certificate and port updates, Tsubasa integration. See **Rust Linux** in GitHub Actions for amd64 and arm64 packages. The instructions below describe the legacy Go executable.
+
 <div align="center">
 
 <img src="logo.png" alt="V2bX" width="100%">

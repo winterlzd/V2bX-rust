@@ -1,6 +1,7 @@
 package node
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -40,6 +41,7 @@ type Controller struct {
 	*conf.Options
 	apiConfig *conf.ApiConfig
 	apiMutex  sync.RWMutex
+	managed   bool
 }
 
 // NewController return a Node controller with default parameters.
@@ -55,12 +57,21 @@ func NewController(server vCore.Core, api *panel.Client, nodeConf *conf.NodeConf
 
 // Start implement the Start() function of the service interface
 func (c *Controller) Start() error {
-	// First fetch Node Info
-	var err error
 	node, err := c.getAPIClient().GetNodeInfo()
 	if err != nil {
 		return fmt.Errorf("get node info error: %s", err)
 	}
+	return c.startNode(node)
+}
+
+// StartManaged pins the inbound snapshot. Rust owns panel configuration polling.
+func (c *Controller) StartManaged(node *panel.NodeInfo) error {
+	c.managed = true
+	return c.startNode(node)
+}
+
+func (c *Controller) startNode(node *panel.NodeInfo) error {
+	var err error
 	// Update user
 	c.userList, err = c.getAPIClient().GetUserList()
 	if err != nil {
@@ -159,6 +170,9 @@ func (c *Controller) Close() error {
 	}
 	if c.userReportPeriodic != nil {
 		c.userReportPeriodic.Close()
+		if c.managed {
+			_ = c.reportUserTrafficTask(context.Background())
+		}
 	}
 	if c.renewCertPeriodic != nil {
 		c.renewCertPeriodic.Close()

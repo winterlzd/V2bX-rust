@@ -237,8 +237,16 @@ func (c *Client) GetNodeInfoCtx(ctx context.Context) (node *NodeInfo, err error)
 	if c.responseBodyHash == newBodyHash {
 		return nil, nil
 	}
-	c.responseBodyHash = newBodyHash
-	c.nodeEtag = r.Header().Get("ETag")
+	node, err = c.DecodeNode(r.Body())
+	if err == nil {
+		c.responseBodyHash = newBodyHash
+		c.nodeEtag = r.Header().Get("ETag")
+	}
+	return node, err
+}
+
+// DecodeNode also accepts the immutable snapshot validated by the Rust supervisor.
+func (c *Client) DecodeNode(body []byte) (node *NodeInfo, err error) {
 	node = &NodeInfo{
 		Id:   c.NodeId,
 		Type: c.NodeType,
@@ -252,7 +260,7 @@ func (c *Client) GetNodeInfoCtx(ctx context.Context) (node *NodeInfo, err error)
 	if c.ApiVersion == 2 {
 		// V2 API: flat unified config with `protocol` field
 		rsp := &V2UnifiedNode{}
-		err = json.Unmarshal(r.Body(), rsp)
+		err = json.Unmarshal(body, rsp)
 		if err != nil {
 			return nil, fmt.Errorf("decode v2 unified config error: %s", err)
 		}
@@ -333,7 +341,7 @@ func (c *Client) GetNodeInfoCtx(ctx context.Context) (node *NodeInfo, err error)
 		switch c.NodeType {
 		case "vmess", "vless":
 			rsp := &VAllssNode{}
-			err = json.Unmarshal(r.Body(), rsp)
+			err = json.Unmarshal(body, rsp)
 			if err != nil {
 				return nil, fmt.Errorf("decode v2ray params error: %s", err)
 			}
@@ -350,7 +358,7 @@ func (c *Client) GetNodeInfoCtx(ctx context.Context) (node *NodeInfo, err error)
 			node.Security = node.VAllss.Tls
 		case "shadowsocks":
 			rsp := &ShadowsocksNode{}
-			err = json.Unmarshal(r.Body(), rsp)
+			err = json.Unmarshal(body, rsp)
 			if err != nil {
 				return nil, fmt.Errorf("decode shadowsocks params error: %s", err)
 			}
@@ -359,7 +367,7 @@ func (c *Client) GetNodeInfoCtx(ctx context.Context) (node *NodeInfo, err error)
 			node.Security = None
 		case "trojan":
 			rsp := &TrojanNode{}
-			err = json.Unmarshal(r.Body(), rsp)
+			err = json.Unmarshal(body, rsp)
 			if err != nil {
 				return nil, fmt.Errorf("decode trojan params error: %s", err)
 			}
@@ -368,7 +376,7 @@ func (c *Client) GetNodeInfoCtx(ctx context.Context) (node *NodeInfo, err error)
 			node.Security = Tls
 		case "tuic":
 			rsp := &TuicNode{}
-			err = json.Unmarshal(r.Body(), rsp)
+			err = json.Unmarshal(body, rsp)
 			if err != nil {
 				return nil, fmt.Errorf("decode tuic params error: %s", err)
 			}
@@ -377,7 +385,7 @@ func (c *Client) GetNodeInfoCtx(ctx context.Context) (node *NodeInfo, err error)
 			node.Security = Tls
 		case "anytls":
 			rsp := &AnyTlsNode{}
-			err = json.Unmarshal(r.Body(), rsp)
+			err = json.Unmarshal(body, rsp)
 			if err != nil {
 				return nil, fmt.Errorf("decode anytls params error: %s", err)
 			}
@@ -386,7 +394,7 @@ func (c *Client) GetNodeInfoCtx(ctx context.Context) (node *NodeInfo, err error)
 			node.Security = Tls
 		case "hysteria":
 			rsp := &HysteriaNode{}
-			err = json.Unmarshal(r.Body(), rsp)
+			err = json.Unmarshal(body, rsp)
 			if err != nil {
 				return nil, fmt.Errorf("decode hysteria params error: %s", err)
 			}
@@ -395,7 +403,7 @@ func (c *Client) GetNodeInfoCtx(ctx context.Context) (node *NodeInfo, err error)
 			node.Security = Tls
 		case "hysteria2":
 			rsp := &Hysteria2Node{}
-			err = json.Unmarshal(r.Body(), rsp)
+			err = json.Unmarshal(body, rsp)
 			if err != nil {
 				return nil, fmt.Errorf("decode hysteria2 params error: %s", err)
 			}
@@ -405,6 +413,9 @@ func (c *Client) GetNodeInfoCtx(ctx context.Context) (node *NodeInfo, err error)
 		}
 	}
 
+	if cm == nil || cm.ServerPort < 1 || cm.ServerPort > 65535 {
+		return nil, fmt.Errorf("invalid protocol or server_port")
+	}
 	// parse rules and dns
 	for i := range cm.Routes {
 		// Handle default_out before match parsing, because default_out

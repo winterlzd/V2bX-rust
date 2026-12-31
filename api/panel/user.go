@@ -63,7 +63,8 @@ func (c *Client) GetUserListCtx(ctx context.Context) ([]UserInfo, error) {
 	if err = c.checkResponse(r, path, err); err != nil {
 		return nil, err
 	}
-	userlist := &UserListBody{}
+	// Preserve the distinction between 304 (nil) and an empty array (revoke all).
+	userlist := &UserListBody{Users: []UserInfo{}}
 	if strings.Contains(r.Header().Get("Content-Type"), "application/x-msgpack") {
 		decoder := msgpack.NewDecoder(r.RawResponse.Body)
 		if err := decoder.Decode(userlist); err != nil {

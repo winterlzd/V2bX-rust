@@ -1,0 +1,20 @@
+[Unit]
+Description=V2bX Rust node supervisor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/var/lib/v2bx
+StateDirectory=v2bx
+UMask=0077
+ExecStart=/usr/local/lib/v2bx/v2bx server
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=30
+LimitNOFILE=1048576
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
