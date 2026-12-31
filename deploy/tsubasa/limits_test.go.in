@@ -7,6 +7,23 @@ import (
 	"time"
 )
 
+func TestXboardMultipleSessions(t *testing.T) {
+	k := &serverKey{name: "u1"}
+	a, b := &serverSession{worn: worn{key: k}, done: make(chan struct{})}, &serverSession{worn: worn{key: k}}
+	request := []byte{0x45, 0, 0, 28, 0, 0, 0, 0, 64, 17, 0, 0, 10, 9, 0, 2, 1, 1, 1, 1, 77, 83, 0, 53, 0, 8, 0, 0}
+	reply := []byte{0x45, 0, 0, 28, 0, 0, 0, 0, 64, 17, 0, 0, 1, 1, 1, 1, 10, 9, 0, 2, 0, 53, 77, 83, 0, 8, 0, 0}
+	k.limits.remember(request, a)
+	request[21]++
+	k.limits.remember(request, b)
+	if k.limits.recipient(reply, b) != a {
+		t.Fatal("reply went to later device")
+	}
+	close(a.done)
+	if k.limits.recipient(reply, b) != b {
+		t.Fatal("kept a closed session")
+	}
+}
+
 func TestXboardLimits(t *testing.T) {
 	k := &serverKey{name: "u1"}
 	a := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.1:1000"))

@@ -2,11 +2,13 @@
 package relay
 
 import (
+	"encoding/binary"
 	"net"
 	"net/netip"
 	"slices"
 	"sync"
 	"time"
+	"weak"
 
 	"golang.org/x/time/rate"
 )
@@ -18,6 +20,91 @@ type accountLimits struct {
 	up, down      *rate.Limiter
 	remote        map[netip.Addr]bool
 	local         map[netip.Addr]time.Time
+	replies       map[replyKey]weak.Pointer[serverSession]
+	order         []replyKey
+	next          int
+}
+
+// All clients of one subscription use the same inner IPv4 address. The
+// upstream hub picks the latest session for that address. Remember which
+// session originated each flow so replies can go back to the right device.
+type replyKey struct {
+	local, remote uint32
+	from, to      uint16
+	proto         byte
+}
+
+func replyFlow(pkt []byte, reverse bool) (replyKey, bool) {
+	var k replyKey
+	if len(pkt) < 20 || pkt[0]>>4 != 4 || binary.BigEndian.Uint16(pkt[6:])&0x1fff != 0 {
+		return k, false
+	}
+	i := int(pkt[0]&15) * 4
+	if i < 20 || len(pkt) < i+8 {
+		return k, false
+	}
+	k.local, k.remote = binary.BigEndian.Uint32(pkt[12:]), binary.BigEndian.Uint32(pkt[16:])
+	if reverse {
+		k.local, k.remote = k.remote, k.local
+	}
+	k.proto = pkt[9]
+	switch k.proto {
+	case 6, 17:
+		k.from, k.to = binary.BigEndian.Uint16(pkt[i:]), binary.BigEndian.Uint16(pkt[i+2:])
+		if reverse {
+			k.from, k.to = k.to, k.from
+		}
+	case 1:
+		if pkt[i] != 8 && pkt[i] != 0 {
+			return k, false
+		}
+		k.from, k.to = binary.BigEndian.Uint16(pkt[i+4:]), binary.BigEndian.Uint16(pkt[i+6:])
+	default:
+		return k, false
+	}
+	return k, true
+}
+
+func (l *accountLimits) remember(pkt []byte, ss *serverSession) {
+	k, ok := replyFlow(pkt, false)
+	if !ok {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.replies == nil {
+		l.replies = make(map[replyKey]weak.Pointer[serverSession])
+	}
+	if prev, exists := l.replies[k]; exists {
+		if prev.Value() == ss {
+			return
+		}
+	} else if len(l.order) < 2048 {
+		l.order = append(l.order, k)
+	} else {
+		delete(l.replies, l.order[l.next])
+		l.order[l.next] = k
+		l.next = (l.next + 1) % len(l.order)
+	}
+	l.replies[k] = weak.Make(ss)
+}
+
+func (l *accountLimits) recipient(pkt []byte, fallback *serverSession) *serverSession {
+	k, ok := replyFlow(pkt, true)
+	if !ok {
+		return fallback
+	}
+	l.mu.Lock()
+	ss := l.replies[k].Value()
+	l.mu.Unlock()
+	if ss != nil && ss.key == fallback.key {
+		select {
+		case <-ss.done:
+		default:
+			return ss
+		}
+	}
+	return fallback
 }
 
 const deviceLease = time.Minute

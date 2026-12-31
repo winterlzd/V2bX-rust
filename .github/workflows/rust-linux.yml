@@ -54,6 +54,10 @@ jobs:
           sh deploy/package.sh ${{ matrix.arch }} dist/v2bx dist/v2bx-core
       - name: Build separate Tsubasa server with per-user policies
         run: sh deploy/tsubasa/build.sh ${{ matrix.arch }}
+      - name: Isolated TUN, bandwidth and multi-device tests
+        run: |
+          tar xzf dist/tsubasa-xboard-linux-${{ matrix.arch }}.tar.gz -C dist tsubasa-xboard
+          sudo env TSUBASA_TEST_CLIENT="$PWD/dist/tsubasa-xboard" unshare --net python3 -u tests/tsubasa_linux.py "$PWD/dist/v2bx"
       - uses: actions/upload-artifact@v7
         with:
           name: v2bx-rust-linux-${{ matrix.arch }}

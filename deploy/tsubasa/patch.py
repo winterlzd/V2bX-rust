@@ -36,6 +36,9 @@ edit('relay/users', 'st.Sessions += n', 'st.Sessions += n\n st.Devices = append(
 edit('relay/users', 'kept[i] = true', 'sk.limits.configure(peers[i])\n kept[i] = true')
 edit('cmd/tsubasa-tun/control', '"sessions": u.Sessions', '"devices": append([]netip.Addr{}, u.Devices...), "sessions": u.Sessions')
 relay = 'relay/relay'
+edit(relay, 's.registerHub(ss, pkt)', 'ss.key.limits.remember(pkt, ss)\n s.registerHub(ss, pkt)')
+edit('relay/hub', 'return func(reply []byte, out *outgoing) {', '''return func(reply []byte, out *outgoing) {
+        ss := ss.key.limits.recipient(reply, ss)''')
 edit(relay, 'if w.key.to != "" && !sess.Has(crypto.CapCarry) {', '''if !w.key.allow(addr, 0, false, time.Now()) { return }
     if w.key.to != "" && !sess.Has(crypto.CapCarry) {''')
 edit(relay, 'ss.in.Add(uint64(len(pkt)))', '')

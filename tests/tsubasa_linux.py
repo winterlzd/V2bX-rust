@@ -13,7 +13,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 assert os.readlink('/proc/self/ns/net') != os.readlink('/proc/1/ns/net')
-binary, container, fixture, *override = sys.argv[1:]
+binary, *panel_args = sys.argv[1:]
+client_bin = os.getenv('TSUBASA_TEST_CLIENT', '/usr/local/lib/v2bx/tsubasa-tun')
 key = secrets.token_hex(24)
 lock = threading.Lock()
 
@@ -73,8 +74,12 @@ with contextlib.ExitStack() as stack:
         stack.callback(stop)
         return p
 
-    bridge = proc('docker', 'exec', '-i', container, 'php', fixture, *override,
-                  stdin=sp.PIPE, stdout=sp.PIPE, text=True)
+    if panel_args:
+        container, fixture, *override = panel_args
+        command = ['docker', 'exec', '-i', container, 'php', fixture, *override]
+    else:
+        command = [sys.executable, Path(__file__).with_name('tsubasa_panel.py')]
+    bridge = proc(*command, stdin=sp.PIPE, stdout=sp.PIPE, text=True)
     stack.callback(bridge.stdin.close)
     tmp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
     run('ip', 'link', 'set', 'lo', 'up')
@@ -105,7 +110,7 @@ with contextlib.ExitStack() as stack:
     state = tmp / '.state/1.json/status'
     wait_for(lambda: state.exists() and '运行中' in state.read_text())
     status = state.read_text()
-    proc(*ns, '/usr/local/lib/v2bx/tsubasa-tun', '-mode', 'client', '-server', f'{link.hostname}:{link.port}',
+    proc(*ns, client_bin, '-mode', 'client', '-server', f'{link.hostname}:{link.port}',
          '-tun-addr', addr, '-fec', env=dict(os.environ, TSUBASA_PASSWORD=link.username), stderr=sp.DEVNULL)
     time.sleep(1)
     run(*ns, 'ping', '-c', '3', '-W', '2', '10.9.0.1')
@@ -159,7 +164,7 @@ print(total)'''
         run(*prefix,'ip','link','set',name,'up')
     run(*ns2,'ip','route','add','default','via','198.51.100.1')
     def second():
-        return proc(*ns2, '/usr/local/lib/v2bx/tsubasa-tun','-mode','client','-server',f'{link.hostname}:{link.port}',
+        return proc(*ns2, client_bin,'-mode','client','-server',f'{link.hostname}:{link.port}',
                     '-tun-addr',addr,'-fec',env=dict(os.environ,TSUBASA_PASSWORD=link.username),stderr=sp.DEVNULL)
     def ping(prefix):
         return sp.run(prefix+['ping','-c','1','-W','1','10.9.0.1'],stdout=sp.DEVNULL).returncode == 0
@@ -175,6 +180,7 @@ print(total)'''
     assert throughput(True) > 1.5
     second()
     wait_for(lambda: ping(ns2))
+    assert ping(ns) and ping(ns2)
     node.touch()
     wait_for(lambda: query('devices') == 2)
     query('remote', ips=['192.0.2.2'])
