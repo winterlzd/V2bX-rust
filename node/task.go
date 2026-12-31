@@ -66,13 +66,13 @@ func (c *Controller) nodeInfoMonitor(ctx context.Context) (err error) {
 	api := c.getAPIClient()
 	// get node info — W3.4: ctx propagates the task watchdog deadline so an
 	// unresponsive panel can't hang the three serial requests indefinitely.
-	newN, err := api.GetNodeInfoCtx(ctx)
-	if err != nil {
-		log.WithFields(log.Fields{
-			"tag": c.tag,
-			"err": err,
-		}).Error("Get node info failed")
-		return nil
+	var newN *panel.NodeInfo
+	if !c.managed {
+		newN, err = api.GetNodeInfoCtx(ctx)
+		if err != nil {
+			log.WithFields(log.Fields{"tag": c.tag, "err": err}).Error("Get node info failed")
+			return nil
+		}
 	}
 
 	// get user info
@@ -166,7 +166,7 @@ func (c *Controller) nodeInfoMonitor(ctx context.Context) (err error) {
 	}
 
 	// check users
-	if len(newU) == 0 {
+	if newU == nil {
 		return nil
 	}
 	deleted, added, modified := compareUserList(c.userList, newU)

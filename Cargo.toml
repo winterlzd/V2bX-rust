@@ -1,0 +1,24 @@
+[package]
+name = "v2bx"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+crossterm = "0.28"
+json5 = "0.4"
+libc = "0.2"
+ratatui = "0.29"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls-pemfile = "2"
+serde_json = "1"
+socket2 = "0.6"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "signal", "time", "sync", "io-util"] }
+
+[profile.release]
+strip = true
+lto = "thin"
