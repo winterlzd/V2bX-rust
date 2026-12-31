@@ -43,16 +43,27 @@ fn independent_import_and_edit() {
 
 #[test]
 fn real_socket_conflicts_are_transport_specific() {
+    // A concurrent fork (e.g. the openssl fixture) can hold a CLOEXEC socket
+    // until exec on Linux. Require release within one second.
+    let released = |addr, udp| {
+        for _ in 0..100 {
+            if runtime::probe(addr, true, udp).is_ok() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        runtime::probe(addr, true, udp).unwrap();
+    };
     let tcp = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = tcp.local_addr().unwrap();
     assert!(runtime::probe(addr, true, false).is_err());
     runtime::probe(addr, false, true).unwrap();
     let udp = UdpSocket::bind(addr).unwrap();
     drop(tcp);
-    runtime::probe(addr, true, false).unwrap();
+    released(addr, false);
     assert!(runtime::probe(addr, true, true).is_err());
     drop(udp);
-    runtime::probe(addr, true, true).unwrap();
+    released(addr, true);
 }
 
 #[test]

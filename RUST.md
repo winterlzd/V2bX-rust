@@ -11,16 +11,16 @@ sha256sum -c v2bx-rust-linux-amd64.tar.gz.sha256
 tar xzf v2bx-rust-linux-amd64.tar.gz
 cd v2bx-rust-linux-amd64
 sudo sh install.sh
-sudo v2bx
+sudo v2bx-rust
 ```
 
-已有 V2bX 配置可用 `sudo v2bx import /etc/V2bX/config.json` 导入一次。导入保留节点高级选项及对应的 `CoreConfig`，不会覆盖已有节点。先把 `Include` 展开为实际节点。各核心引用的地理数据、路由文件及 `OriginalPath` 仍需在原路径可读。新安装从 TUI 创建节点即可。
+安装后的命令为 `v2bx-rust`。若系统已有 `v2bx`，安装器会保留原命令。已有 V2bX 配置可用 `sudo v2bx-rust import /etc/V2bX/config.json` 导入一次。导入保留节点高级选项及对应的 `CoreConfig`，不会覆盖已有节点。先把 `Include` 展开为实际节点。各核心引用的地理数据、路由文件及 `OriginalPath` 仍需在原路径可读。新安装从 TUI 创建节点即可。
 
 ```sh
-sudo v2bx check
-sudo v2bx check --ports
+sudo v2bx-rust check
+sudo v2bx-rust check --ports
 sudo systemctl enable --now v2bx-rust
-sudo v2bx list
+sudo v2bx-rust list
 sudo journalctl -u v2bx-rust -f
 ```
 
