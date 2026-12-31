@@ -4,6 +4,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use reqwest::Client;
+use serde_json::json;
 use socket2::{Domain, Socket, Type};
 use std::{
     collections::{HashMap, HashSet},
@@ -127,7 +128,7 @@ async fn start(bin: &Path, plan: &Plan) -> Result<Child> {
         }
         Engine::Managed(m) => {
             m.write()?;
-            let mut cmd = Command::new(bin.join("tsubasa-tun"));
+            let mut cmd = Command::new(bin.join("tsubasa-xboard"));
             cmd.env_remove("TSUBASA_PASSWORD")
                 .args([
                     "-mode",
@@ -257,6 +258,7 @@ struct Node {
     active: Option<(Plan, Child)>,
     cached: Option<Snapshot>,
     meter: crate::tsubasa::Meter,
+    devices: crate::tsubasa::Devices,
     waiting: bool,
 }
 
@@ -270,23 +272,29 @@ impl Node {
             _,
         )) = &self.active
         {
-            self.meter.collect(m, &m.control(false).await?, false)?;
-            m.flush(client).await?;
+            let rows = m.control(false).await?;
+            self.meter.collect(m, &rows, false)?;
+            let (traffic, alive) =
+                tokio::join!(m.flush(client), self.devices.report(client, m, &rows));
+            traffic?;
+            alive?;
         }
         Ok(())
     }
 
-    async fn close(&mut self) {
+    async fn close(&mut self, client: &Client) {
         if let Some((old, child)) = self.active.take() {
             stop(child).await;
             if let Engine::Managed(m) = old.engine {
+                let _ = self.devices.report(client, &m, &json!([])).await;
+                self.devices = Default::default();
                 let _ = fs::remove_file(m.dir.join("peers.toml"));
                 self.meter = Default::default();
             }
         }
     }
 
-    async fn apply(&mut self, bin: &Path, next: Plan) -> Result<()> {
+    async fn apply(&mut self, client: &Client, bin: &Path, next: Plan) -> Result<()> {
         if let Some((old, _)) = &self.active
             && *old == next
         {
@@ -324,7 +332,7 @@ impl Node {
         if !overlap {
             // Keep serving the old port until the replacement actually listens.
             let new = start(bin, &next).await?;
-            self.close().await;
+            self.close(client).await;
             self.active = Some((next, new));
         } else {
             if self.active.as_ref().unwrap().0.addr.port() != next.addr.port() {
@@ -349,7 +357,7 @@ impl Node {
         self.waiting = false;
         let local = config::read(path)?;
         if local["Enabled"] == false {
-            self.close().await;
+            self.close(client).await;
             return Ok(60);
         }
         let fresh = panel::fetch(client, &local, self.cached.as_ref()).await?;
@@ -375,26 +383,26 @@ impl Node {
             }
         }
         if local["NodeType"] == "tsubasa" && data["enabled"] == false {
-            self.close().await;
+            self.close(client).await;
         } else {
             let mut plan = panel::plan(&local, data, dir)?;
             if let Engine::Managed(m) = &mut plan.engine {
                 interval = interval.min(
                     number(&data["base_config"]["push_interval"])
                         .unwrap_or(60)
-                        .clamp(10, 3600),
+                        .clamp(10, 60),
                 );
                 m.fetch_users(client).await?;
                 if self.active.is_none() {
                     m.flush(client).await?;
                 }
                 if m.peers.is_empty() {
-                    self.close().await;
+                    self.close(client).await;
                     self.waiting = true;
                     return Ok(interval);
                 }
             }
-            self.apply(bin, plan).await?;
+            self.apply(client, bin, plan).await?;
         }
         // Failed plans must be fetched again even on servers that return 304.
         if fresh.is_some() {
@@ -442,7 +450,7 @@ async fn run_node(path: PathBuf, bin: PathBuf, client: Client, mut reload: watch
                 node.cached=None;
             },
             _=async { if let Some((_,child))=&mut node.active {let _=child.wait().await;} else {std::future::pending::<()>().await;} }=>{
-                node.close().await;
+                node.close(&client).await;
                 let _=fs::remove_file(dir.join("status"));
                 previous.clear();
                 sleep(Duration::from_secs(2)).await;
@@ -452,7 +460,7 @@ async fn run_node(path: PathBuf, bin: PathBuf, client: Client, mut reload: watch
     if let Err(e) = node.report(&client).await {
         eprintln!("{} 流量上报失败 {e:#}", path.display());
     }
-    node.close().await;
+    node.close(&client).await;
     let _ = fs::remove_file(dir.join("status"));
 }
 

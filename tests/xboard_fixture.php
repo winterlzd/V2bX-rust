@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 
 if (PHP_SAPI !== 'cli') exit(1);
 require 'vendor/autoload.php';
+if (isset($argv[1])) require $argv[1];
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $tables = DB::select("select sql from sqlite_master where type='table' and name not like 'sqlite_%' ");
@@ -19,7 +20,15 @@ config(['database.default'=>'sqlite', 'database.connections.sqlite.database'=>':
 DB::purge('sqlite');
 if (DB::connection()->getDatabaseName() !== ':memory:') exit(1);
 foreach ($tables as $table) DB::statement($table->sql);
-Redis::swap(new class { public function sadd(...$args) {} });
+Redis::swap(new class {
+    private $hash = [];
+    public function sadd(...$args) {}
+    public function hgetall($k) { return $this->hash[$k] ?? []; }
+    public function hkeys($k) { return array_keys($this->hgetall($k)); }
+    public function hdel($k, $field) { unset($this->hash[$k][$field]); }
+    public function hMset($k, $fields) { $this->hash[$k] = $fields + $this->hgetall($k); }
+    public function expire(...$args) {}
+});
 if (app('queue')->getDefaultDriver() !== 'sync') exit(1);
 $data = ['type'=>'tsubasa','show'=>1,'enabled'=>true,'name'=>'isolated','host'=>'192.0.2.1', 'server_port'=>15300,'port'=>'15300','rate'=>2,'group_ids'=>['19'],'protocol_settings'=>['tun_address'=>'10.9.0.1/24']];
 $rules = ServerSave::create('/', 'POST', $data)->rules();
@@ -45,8 +54,15 @@ while (($line = fgets(STDIN)) !== false) {
         $out = User::where('id',$in['id'])->update(['transfer_enable'=>$in['bytes']]);
     } elseif ($action === 'expire') {
         $out = User::where('id',$in['id'])->update(['expired_at'=>time()-1]);
-    } elseif (in_array($action, ['user','config','push'],true)) {
-        $req = Request::create('/', $action === 'push' ? 'POST' : 'GET',[],[],[],['CONTENT_TYPE'=>'application/json'],json_encode($in['data']??[]));
+    } elseif ($action === 'limits') {
+        $out = User::where('id',1)->update(['speed_limit'=>$in['speed'],'device_limit'=>$in['devices']]);
+    } elseif ($action === 'remote') {
+        ServerService::processAlive(42, [1=>$in['ips']]);
+        $out = 1;
+    } elseif ($action === 'devices') {
+        $out = (int)User::find(1)->online_count;
+    } elseif (in_array($action, ['user','config','push','alive'],true)) {
+        $req = Request::create('/api/v1/server/UniProxy/'.$action, in_array($action,['push','alive']) ? 'POST' : 'GET',[],[],[],['CONTENT_TYPE'=>'application/json'],json_encode($in['data']??[]));
         $req->attributes->set('node_info',$node);
         $req->headers->set('X-Tsubasa-Batch', $in['batch']??'');
         app()->instance('request', $req);

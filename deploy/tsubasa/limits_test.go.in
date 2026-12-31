@@ -1,0 +1,35 @@
+package relay
+
+import (
+	"net"
+	"net/netip"
+	"testing"
+	"time"
+)
+
+func TestXboardLimits(t *testing.T) {
+	k := &serverKey{name: "u1"}
+	a := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.1:1000"))
+	b := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.2:1000"))
+	c := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("[::ffff:192.0.2.1]:2000"))
+	now := time.Now()
+	k.limits.configure(Peer{SpeedMbps: 1, DeviceLimit: 1})
+	if !k.allow(a, 16000, false, now) || k.allow(c, 1000, false, now) || !k.allow(c, 16000, true, now) || k.allow(a, 1000, true, now) {
+		t.Fatal("shared per-direction bucket")
+	}
+	if k.allow(b, 0, false, now) || !k.allow(c, 1000, false, now.Add(time.Second)) {
+		t.Fatal("IP count or refill")
+	}
+	k.limits.configure(Peer{DeviceLimit: 2})
+	if !k.allow(b, 0, false, now) || !k.allow(a, 50000, true, now) {
+		t.Fatal("live increase")
+	}
+	k.limits.configure(Peer{DeviceLimit: 1, OtherIPs: []netip.Addr{b.AddrPort().Addr()}})
+	if k.allow(a, 1, true, now) || k.allow(a, 1, false, now) || !k.allow(b, 1, false, now) {
+		t.Fatal("remote deduplication or eviction")
+	}
+	k.limits.configure(Peer{DeviceLimit: 1})
+	if !k.allow(a, 1, false, now.Add(2*deviceLease)) || k.allow(b, 1, true, now.Add(2*deviceLease)) {
+		t.Fatal("expiry")
+	}
+}

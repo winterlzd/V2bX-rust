@@ -73,6 +73,14 @@ sudo journalctl -u v2bx-rust -f
 
 面板和本地都要明确填写相同的私网 `/24` 网关，最后一段为 `1`。每个节点使用自己的 TUN 设备和 Unix 控制套接字。后端通过 UniProxy `config`、`user`、`push` 拉取配置和用户、提交计量增量。密钥通过 Bearer 请求头发送，请确保反代保留 `Authorization`。状态目录中的 `peers.toml` 含用户凭据，请限制访问。用户列表变化触发热重载，未变化的用户保持会话。计量包括隧道协议开销。失败批次保存在节点状态目录 `traffic.json`，面板缓存批次号 7 天，缓存丢失或长时间中断后重试存在重复入账风险。进程异常退出可能丢失最后一次采样之后的流量。面板无法连接时保留最后生效的用户列表，紧急停用可在本地操作。
 
+### 设备与带宽
+
+原生节点需要 `--tsubasa` 安装的 `tsubasa-xboard`。构建脚本 `sh deploy/tsubasa/build.sh amd64`（或 `arm64`）下载并校验 314.03 源码，在临时目录应用 [限速修改](deploy/tsubasa/patch.py)，单独打包。Required Notice: Copyright 2026 AFK-in-RL (https://github.com/AFK-in-RL)。适用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)。
+
+每个用户在每个节点独立限速。收发各有一个令牌桶，按隧道数据报字节计量，允许短时突发，超额数据报会被丢弃。协议、纠错和重传开销会使实际可用带宽低于套餐上限。调整限速和设备数会热更新，降低设备数时优先保留最近活跃的 IP。
+
+Rust 通过 `alive` 上报活跃来源 IP，最后一个 IP 离开后发送空列表。0.3.0 面板在 `user` 响应中为受限用户返回其他节点 300 秒内上报的 IP，跨节点同 IP 只占一个名额。节点通常每 10–60 秒同步一次。同时在多台节点登录可能短时超限，节点异常离线时旧记录可能保留 300 秒。此机制无法区分同一公网 IP 后的物理设备。0.2.0 面板只支持本节点限制，重新执行 `--xboard` 可更新未定制的 0.2.0 覆盖文件，原服务文件保存在 `.v2bx-native/TsubasaService-0.2.0.php`。
+
 ## 旧版共享密码插件
 
 以下说明只适用于显式配置 `"TsubasaLegacy": true` 的旧节点。新节点默认使用原生 UniProxy。

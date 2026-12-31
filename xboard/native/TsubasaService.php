@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Server;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Redis;
 
 final class TsubasaService
 {
@@ -19,7 +20,7 @@ final class TsubasaService
         if (!self::enabled($node)) {
             return collect();
         }
-        return DB::transaction(function () use ($node, $users) {
+        $peers = DB::transaction(function () use ($node, $users) {
             $pool = DB::table('v2bx_tsubasa_peers')->where('server_id', $node->id);
             $slots = (clone $pool)->lockForUpdate()->pluck('slot', 'user_id')->all();
             $users = $users->keyBy('id')->sortKeys();
@@ -47,6 +48,24 @@ final class TsubasaService
                 return $peer;
             })->values();
         }, 3);
+        // Only the authenticated node needs these, never attach to subscriptions.
+        if (request()->is('*/UniProxy/user')) {
+            foreach ($peers as $peer) {
+                if ((int)$peer->device_limit <= 0) continue;
+                $ips = [];
+                // Match DeviceStateService's 300 second TTL. Exclude this node's
+                // last report so it cannot lock itself out after a restart.
+                foreach (Redis::hgetall('user_devices:' . $peer->id) as $field => $last) {
+                    [$source, $ip] = array_pad(explode(':', $field, 2), 2, '');
+                    if ((int)$source !== (int)$node->id && time() - (int)$last <= 300 && filter_var($ip, FILTER_VALIDATE_IP)) {
+                        $ips[$ip] = true;
+                    }
+                }
+                $peer->other_ips = array_keys($ips);
+                sort($peer->other_ips, SORT_STRING);
+            }
+        }
+        return $peers;
     }
 
     public static function push(Server $node, array $data, string $batch): void

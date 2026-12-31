@@ -52,6 +52,8 @@ jobs:
           dist/v2bx --version
           python3 tests/linux_smoke.py dist
           sh deploy/package.sh ${{ matrix.arch }} dist/v2bx dist/v2bx-core
+      - name: Build separate Tsubasa server with per-user policies
+        run: sh deploy/tsubasa/build.sh ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
         with:
           name: v2bx-rust-linux-${{ matrix.arch }}
@@ -73,8 +75,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for arch in amd64 arm64; do sha256sum -c "v2bx-rust-linux-$arch.tar.gz.sha256"; done
+          for arch in amd64 arm64; do
+            sha256sum -c "v2bx-rust-linux-$arch.tar.gz.sha256"
+            sha256sum -c "tsubasa-xboard-linux-$arch.tar.gz.sha256"
+          done
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "V2bX Rust ${GITHUB_REF_NAME#rust-v}" \
-            --notes "Linux AMD64 / ARM64 · 中文节点管理与 Xboard Tsubasa 分用户流量统计。安装说明见 https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md" \
-            v2bx-rust-linux-*.tar.gz v2bx-rust-linux-*.tar.gz.sha256
+            --notes "Linux AMD64 / ARM64 · Tsubasa 用户限速、来源 IP 数限制和在线设备同步。Tsubasa 314.03 修改版单独发布，适用 PolyForm Noncommercial 1.0.0。安装和升级见 https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md" \
+            *.tar.gz *.tar.gz.sha256

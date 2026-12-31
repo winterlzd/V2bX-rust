@@ -8,7 +8,7 @@ fetch() {
 }
 
 main() {
-    version=rust-v0.2.0
+    version=rust-v0.3.0
     base="https://github.com/winterlzd/V2bX-rust/releases/download/$version"
     [ "$(uname -s)" = Linux ] || fail '仅支持 Linux'
     [ "$(id -u)" -eq 0 ] || fail '请以 root 或 sudo sh 运行'

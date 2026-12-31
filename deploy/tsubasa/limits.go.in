@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+package relay
+
+import (
+	"net"
+	"net/netip"
+	"slices"
+	"sync"
+	"time"
+
+	"golang.org/x/time/rate"
+)
+
+// One instance per Xboard credential. Never sleep on a shared UDP or TUN loop.
+type accountLimits struct {
+	mu            sync.Mutex
+	mbps, devices int
+	up, down      *rate.Limiter
+	remote        map[netip.Addr]bool
+	local         map[netip.Addr]time.Time
+}
+
+const deviceLease = time.Minute
+
+func (l *accountLimits) configure(p Peer) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if p.SpeedMbps != l.mbps {
+		l.mbps = p.SpeedMbps
+		l.up, l.down = nil, nil
+		if l.mbps > 0 {
+			bps := l.mbps * 125000
+			burst := max(16384, bps/20)
+			l.up = rate.NewLimiter(rate.Limit(bps), burst)
+			l.down = rate.NewLimiter(rate.Limit(bps), burst)
+		}
+	}
+	l.devices = p.DeviceLimit
+	l.remote = make(map[netip.Addr]bool)
+	for _, ip := range p.OtherIPs {
+		l.remote[ip.Unmap()] = true
+	}
+	if l.local == nil {
+		l.local = make(map[netip.Addr]time.Time)
+	}
+	// On a reduction retain the most recently active local IPs. An address
+	// already present on another node takes no additional slot here.
+	ips := l.active(time.Now())
+	slices.SortStableFunc(ips, func(a, b netip.Addr) int { return l.local[b].Compare(l.local[a]) })
+	used := len(l.remote)
+	for _, ip := range ips {
+		if l.remote[ip] {
+			continue
+		}
+		used++
+		if l.devices > 0 && used > l.devices {
+			delete(l.local, ip)
+		}
+	}
+}
+
+func (l *accountLimits) active(now time.Time) []netip.Addr {
+	ips := []netip.Addr{}
+	for ip, last := range l.local {
+		if now.Sub(last) >= deviceLease {
+			delete(l.local, ip)
+			continue
+		}
+		ips = append(ips, ip)
+	}
+	slices.SortFunc(ips, netip.Addr.Compare)
+	return ips
+}
+
+func (l *accountLimits) addresses() []netip.Addr {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.active(time.Now())
+}
+
+// Called only after authentication, including when a session roams. Sending
+// replies must never renew a stale lease or resurrect an evicted device.
+func (sk *serverKey) allow(addr *net.UDPAddr, n int, download bool, now time.Time) bool {
+	if sk == nil || sk.name == "" {
+		return true
+	}
+	if sk.removed.Load() || addr == nil {
+		return false
+	}
+	ip := addr.AddrPort().Addr().Unmap()
+	if !ip.IsValid() {
+		return false
+	}
+	l := &sk.limits
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	last, known := l.local[ip]
+	if known && now.Sub(last) >= deviceLease {
+		delete(l.local, ip)
+		known = false
+	}
+	if download {
+		return known && (l.down == nil || l.down.AllowN(now, n))
+	}
+	if !known {
+		used := len(l.remote)
+		for _, other := range l.active(now) {
+			if !l.remote[other] {
+				used++
+			}
+		}
+		if l.devices > 0 && !l.remote[ip] && used >= l.devices {
+			return false
+		}
+	}
+	if now.After(last) {
+		l.local[ip] = now
+	}
+	return n == 0 || l.up == nil || l.up.AllowN(now, n)
+}

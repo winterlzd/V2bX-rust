@@ -6,7 +6,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     fs,
     io::Read,
-    net::Ipv4Addr,
+    net::{IpAddr, Ipv4Addr},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -14,7 +14,7 @@ use std::{
 pub fn request(client: &Client, n: &Value, action: &str) -> RequestBuilder {
     let host = text(&n["ApiHost"]).trim_end_matches('/');
     let url = format!("{host}/api/v1/server/UniProxy/{action}");
-    let req = if action == "push" {
+    let req = if matches!(action, "push" | "alive") {
         client.post(url)
     } else {
         client.get(url)
@@ -107,15 +107,32 @@ impl Managed {
                     && ips.insert(ip),
                 "隧道地址越界或重复"
             );
-            ensure!(
-                peers
-                    .insert(
-                        id,
-                        format!("[u{id}]\npassword = \"{key}\"\nips = [\"{ip}\"]\n")
-                    )
-                    .is_none(),
-                "用户 ID 重复"
+            let limit = |field: &str| -> Result<u32> {
+                let v = &user[field];
+                if v.is_null() {
+                    return Ok(0);
+                }
+                number(v)
+                    .and_then(|n| n.try_into().ok())
+                    .with_context(|| format!("用户 {id} 的 {field} 无效"))
+            };
+            let speed = limit("speed_limit")?;
+            let devices = limit("device_limit")?;
+            let mut other = Vec::new();
+            if devices > 0 && !user["other_ips"].is_null() {
+                for v in user["other_ips"].as_array().context("跨节点设备列表无效")? {
+                    other.push(text(v).parse::<IpAddr>()?.to_canonical());
+                }
+                other.sort_unstable();
+                other.dedup();
+            }
+            let mut entry = format!(
+                "[u{id}]\npassword = \"{key}\"\nips = [\"{ip}\"]\nspeed_mbps = {speed}\ndevice_limit = {devices}\n"
             );
+            if !other.is_empty() {
+                entry.push_str(&format!("other_ips = {}\n", serde_json::to_string(&other)?));
+            }
+            ensure!(peers.insert(id, entry).is_none(), "用户 ID 重复");
         }
         Ok(peers.into_values().collect())
     }
@@ -194,6 +211,47 @@ impl Managed {
 #[derive(Default)]
 pub struct Meter(BTreeMap<String, [u64; 2]>);
 
+#[derive(Default)]
+pub struct Devices(HashSet<String>);
+
+impl Devices {
+    pub async fn report(&mut self, client: &Client, m: &Managed, rows: &Value) -> Result<()> {
+        let mut online = BTreeMap::new();
+        for row in rows.as_array().context("设备列表无效")? {
+            let id = text(&row["name"])
+                .strip_prefix('u')
+                .context("未知用户")?
+                .parse::<u64>()?
+                .to_string();
+            let ips = row["devices"]
+                .as_array()
+                .context("请通过 --tsubasa 更新限速核心")?;
+            if !ips.is_empty() {
+                let ips = ips
+                    .iter()
+                    .map(|v| text(v).parse::<IpAddr>())
+                    .collect::<Result<Vec<_>, _>>()?;
+                online.insert(id, ips);
+            }
+        }
+        let current = online.keys().cloned().collect();
+        for id in &self.0 {
+            online.entry(id.clone()).or_default();
+        }
+        if !online.is_empty() {
+            let reply = response(
+                request(client, &m.local, "alive")
+                    .header("Content-Type", "application/json")
+                    .body(serde_json::to_vec(&online)?),
+            )
+            .await?;
+            ensure!(reply["data"] == true, "面板未确认设备上报");
+        }
+        self.0 = current;
+        Ok(())
+    }
+}
+
 impl Meter {
     pub fn collect(&mut self, m: &Managed, rows: &Value, removed: bool) -> Result<()> {
         let mut state = m.load()?;
@@ -251,6 +309,14 @@ mod tests {
         .unwrap();
         let u = json!({"id":5,"uuid":"4a642c76-9cc4-4648-909e-5a96892175ef","ip":"10.90.0.2"});
         assert!(m.render(&json!({"users":[u]})).unwrap().contains("[u5]"));
+        let mut limited = u.clone();
+        limited["speed_limit"] = json!("10");
+        limited["device_limit"] = json!(2);
+        limited["other_ips"] = json!(["::ffff:192.0.2.1", "192.0.2.1"]);
+        let out = m.render(&json!({"users":[limited]})).unwrap();
+        assert!(out.contains("speed_mbps = 10\ndevice_limit = 2\nother_ips = [\"192.0.2.1\"]"));
+        limited["device_limit"] = json!(-1);
+        assert!(m.render(&json!({"users":[limited]})).is_err());
         assert!(m.render(&json!({"users":[u,u]})).is_err());
         assert!(m.render(&json!({"users":vec![u;65]})).is_err());
         let mut meter = Meter::default();
