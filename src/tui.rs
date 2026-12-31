@@ -312,7 +312,7 @@ fn ui(terminal: &mut ratatui::DefaultTerminal, dir: &Path) -> Result<()> {
             } else if !message.is_empty() {
                 message.clone()
             } else if form.is_some() {
-                "端口留空跟随面板。Tsubasa 仅在启用 TUN 网关时填写 CIDR。".into()
+                "端口留空跟随面板。Tsubasa 填写与面板相同的私网网关，如 10.90.0.1/24。".into()
             } else {
                 detail
             };

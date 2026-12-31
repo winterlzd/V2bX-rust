@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/$name"
 cp "$rust" "$tmp/$name/v2bx"
 cp "$core" "$tmp/$name/v2bx-core"
-cp deploy/install*.sh deploy/v2bx-rust.service LICENSE RUST.md "$tmp/$name/"
+cp deploy/install*.sh deploy/v2bx-rust.service LICENSE README.md RUST.md "$tmp/$name/"
 cp -R xboard "$tmp/$name/"
 chmod 755 "$tmp/$name/"*.sh
 COPYFILE_DISABLE=1 tar -czf "dist/$name.tar.gz" -C "$tmp" "$name"

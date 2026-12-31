@@ -11,4 +11,3 @@ if ! command -v v2bx >/dev/null 2>&1 && [ ! -e /usr/local/bin/v2bx ]; then
 fi
 install -m 0644 v2bx-rust.service /etc/systemd/system/
 systemctl daemon-reload
-echo '使用 v2bx-rust 管理节点。首次启动请执行 systemctl enable --now v2bx-rust'

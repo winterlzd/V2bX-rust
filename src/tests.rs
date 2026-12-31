@@ -94,6 +94,7 @@ fn panel_reality_aliases_and_override() {
 fn tsubasa_requires_explicit_gateway_and_nonlocal_upstream() {
     let mut n = node(3);
     n["NodeType"] = json!("tsubasa");
+    n["TsubasaLegacy"] = json!(true);
     let mut p = json!({"protocol":"tsubasa","server_port":15300,"password":"test-only-random-pass","mode":"udp","upstream":"127.0.0.1:51820"});
     let dir = Path::new(".");
     let result = plan(&n, &p, dir).unwrap();

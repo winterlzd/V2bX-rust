@@ -39,7 +39,10 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
-          find xboard -name '*.php' -print0 | xargs -0 -n1 php -l
+          find xboard tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          for f in install.sh deploy/*.sh xboard/native/install.sh; do sh -n "$f"; done
+          python3 -m py_compile tests/tsubasa_linux.py xboard/native/patch.py
+          rm -rf xboard/native/__pycache__
       - name: Build and run Linux binaries
         run: |
           cargo build --locked --release --target ${{ matrix.target }}
@@ -54,3 +57,24 @@ jobs:
           name: v2bx-rust-linux-${{ matrix.arch }}
           path: dist/*.tar.gz*
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/rust-v') && github.event_name == 'push'
+    needs: linux
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: v2bx-rust-linux-*
+          merge-multiple: true
+      - name: Publish verified Linux packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for arch in amd64 arm64; do sha256sum -c "v2bx-rust-linux-$arch.tar.gz.sha256"; done
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "V2bX Rust ${GITHUB_REF_NAME#rust-v}" \
+            --notes "Linux AMD64 / ARM64 · 中文节点管理与 Xboard Tsubasa 分用户流量统计。安装说明见 https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md" \
+            v2bx-rust-linux-*.tar.gz v2bx-rust-linux-*.tar.gz.sha256

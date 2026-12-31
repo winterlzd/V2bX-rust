@@ -27,10 +27,12 @@ pub async fn fetch(
     let kind = text(&n["NodeType"]);
     let id = n["NodeID"].to_string();
     let key = text(&n["ApiKey"]);
-    let mut req = if kind == "tsubasa" {
+    let mut req = if kind == "tsubasa" && n["TsubasaLegacy"] == true {
         client
             .get(format!("{host}/api/v1/server/tsubasa/{id}/config"))
             .bearer_auth(key)
+    } else if kind == "tsubasa" {
+        crate::tsubasa::request(client, n, "config")
     } else {
         let path = if n["ApiVersion"] == 2 {
             "/api/v2/server/config"
@@ -84,6 +86,7 @@ pub async fn fetch(
 #[derive(PartialEq, Clone)]
 pub enum Engine {
     Core(Value, u64),
+    Managed(crate::tsubasa::Managed),
     Tsubasa {
         password: String,
         fec: bool,
@@ -251,7 +254,9 @@ pub fn plan(local: &Value, panel: &Value, state: &Path) -> Result<Plan> {
         .context("监听地址无效")?;
     let addr = SocketAddr::new(ip, port(n.get("ListenPort").unwrap_or(&p["server_port"]))?);
     let udp_only = matches!(kind, "hysteria" | "hysteria2" | "tuic" | "tsubasa");
-    let engine = if kind == "tsubasa" {
+    let engine = if kind == "tsubasa" && local["TsubasaLegacy"] != true {
+        Engine::Managed(crate::tsubasa::Managed::new(local, &p, state)?)
+    } else if kind == "tsubasa" {
         let password = text(&p["password"]);
         ensure!(
             password.len() >= 16 && !password.contains('\0'),

@@ -56,7 +56,26 @@ sudo journalctl -u v2bx-rust -f
 - `panel`、旧配置的 `none` 或未指定证书来源时读取 `cert_config`。`content` 和包含 PEM 的 `self` 会先检查 `cert_content` 与 `key_content` 是否配对。面板 `file` 默认限于 `/etc/V2bX`、`/etc/v2bx`、`/etc/letsencrypt` 和 `/etc/ssl`。明确设置本地 `file`、`self`、`http`、`dns` 优先。`file` 需绝对路径 `CertFile`、`KeyFile`。ACME 选项使用 `CertDomain`、`Email`，DNS 还需要 `Provider` 和本地 `DNSEnv`。TLS 缺证书时拒绝降级。Reality 单独读取 `tls_settings`，无需 TLS 文件。配对检查不验证公信链或有效期。
 - `vless`、`vmess`、`shadowsocks`、`trojan`、`hysteria`、`hysteria2`、`tuic`、`anytls` 根据原有核心能力选择 `sing`、`xray` 或 `hysteria2`。Rust 负责面板快照、条件请求、端口和进程生命周期。每个传统节点由一个 `v2bx-core` Go 进程处理转发、用户同步、限速、ACME 和上报。独立进程增加常驻开销，换取节点故障隔离。共享的自定义入站、缓存数据库和可写文件需要按节点拆分。
 
-## Xboard 的 Tsubasa 插件
+## Xboard 原生 Tsubasa
+
+使用 [README 的一键命令](README.md#一键安装) 或解压后在面板主机执行 `sh xboard/native/install.sh /root/Xboard xboard-xboard-1`。需要与当前适配版本一致的管理前端和 PHP 文件。安装器在 Compose 目录下保存 `.v2bx-native/original/` 和 `.v2bx-native/overlay/`，生成 `compose.override.yaml`。当前容器直接更新并重载，后续默认 `docker compose up` 会挂载适配文件。显式指定 `-f` 时须同时指定两个 Compose 文件。适配文件包含本机版本的 PHP 代码，升级镜像前应先停用 Tsubasa 节点、备份数据库和覆盖目录、移走此覆盖文件并重新适配新版本。回退到未修改的镜像时可移走覆盖文件后在维护窗口重建容器，保留 `v2bx_tsubasa_peers` 地址表。回退前先从面板移除原生 Tsubasa 节点或还原匹配的数据库备份。
+
+```json
+{
+  "Name": "Tsubasa 01",
+  "NodeType": "tsubasa",
+  "NodeID": 7,
+  "ApiHost": "https://panel.example.org",
+  "ApiKey": "填写面板节点通信密钥",
+  "TunAddress": "10.90.0.1/24"
+}
+```
+
+面板和本地都要明确填写相同的私网 `/24` 网关，最后一段为 `1`。每个节点使用自己的 TUN 设备和 Unix 控制套接字。后端通过 UniProxy `config`、`user`、`push` 拉取配置和用户、提交计量增量。密钥通过 Bearer 请求头发送，请确保反代保留 `Authorization`。状态目录中的 `peers.toml` 含用户凭据，请限制访问。用户列表变化触发热重载，未变化的用户保持会话。计量包括隧道协议开销。失败批次保存在节点状态目录 `traffic.json`，面板缓存批次号 7 天，缓存丢失或长时间中断后重试存在重复入账风险。进程异常退出可能丢失最后一次采样之后的流量。面板无法连接时保留最后生效的用户列表，紧急停用可在本地操作。
+
+## 旧版共享密码插件
+
+以下说明只适用于显式配置 `"TsubasaLegacy": true` 的旧节点。新节点默认使用原生 UniProxy。
 
 适用于带 `App\Services\Plugin\PluginManager`、Sanctum 管理员认证的 Xboard。插件单独建表 `v2bx_tsubasa_nodes`，不改面板内置协议表、订阅生成器或打包后的前端。部署前备份数据库。复制 `xboard/Tsubasa` 到面板的持久化 `plugins/Tsubasa`，在插件管理中安装并启用 `tsubasa`。使用 Octane 时在面板应用目录执行 `php artisan octane:reload`。
 
@@ -65,7 +84,7 @@ sudo journalctl -u v2bx-rust -f
 3. 在 TUI 中选择 `tsubasa`，填写插件页 ID、面板地址和 Xboard 节点通信密钥。后端通过 `GET /api/v1/server/tsubasa/{id}/config` 和 Bearer 认证拉取，默认间隔 15 秒。跨主机务必使用 HTTPS。停用或删除后，下次成功拉取会停止该监听。
 4. UDP 模式将 `tsubasa-server` 的流量送往指定上游，如 `127.0.0.1:51820`。非回环上游还需在本地节点 JSON 中设置完全一致的 `AllowedUpstream`。客户端用 `tsubasa-client`，配置相同隧道密码和 FEC。TUN 模式需显式填写 `TunAddress`，如 `10.9.0.1/24`，使用 `tsubasa-tun -mode server -gateway -streams -multi`，需要 Linux TUN、网络管理权限和不冲突的私网。网关会改变主机转发与 NAT。自行放行所选 UDP 端口。
 
-Tsubasa 使用节点共享隧道密码，未接入 Xboard 按用户流量计费或订阅分发。客户端无需知道面板通信密钥。卸载时先停用后端节点，再禁用插件。别在节点运行时直接删除插件，否则面板不可达时后端会保留上次有效配置。
+旧插件使用节点共享隧道密码，不支持按用户计费或订阅分发。卸载时先停用后端节点，再禁用插件。别在节点运行时直接删除插件，否则面板不可达时后端会保留上次有效配置。
 
 ## 构建与测试
 

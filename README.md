@@ -1,176 +1,71 @@
-> **[Rust supervisor and Chinese TUI](RUST.md)** · Per-node configuration, Xboard certificate and port updates, Tsubasa integration. See **Rust Linux** in GitHub Actions for amd64 and arm64 packages. The instructions below describe the legacy Go executable.
+# V2bX Rust
 
-<div align="center">
+用中文终端界面管理 Xboard 节点。每个节点有独立的配置、进程和运行状态。改端口、更新证书或停用一个节点时，其他节点继续运行。
 
-<img src="logo.png" alt="V2bX" width="100%">
+[Linux 下载](https://github.com/winterlzd/V2bX-rust/releases/tag/rust-v0.2.0) · [安装脚本](install.sh) · [迁移与配置](RUST.md) · [构建记录](https://github.com/winterlzd/V2bX-rust/actions/workflows/rust-linux.yml)
 
-<br>
+## 一键安装
 
-### Multi-Core Multi-Protocol Node Backend Powered by Xray-core · Sing-box
+在使用 systemd 的 Linux AMD64 或 ARM64 节点机上，以 root 执行以下命令。
 
-**Built for XBoard / V2Board — Native Reality, XTLS-Vision & Modern Transport Support**
-
-<br>
-
-[![Release](https://img.shields.io/github/v/release/Sakawat-hossain/V2bX?style=for-the-badge&label=RELEASE&labelColor=0B0E14&color=7C3AED)](https://github.com/Sakawat-hossain/V2bX/releases)
-[![Go](https://img.shields.io/badge/GO-1.26-0AB2F9?style=for-the-badge&labelColor=0B0E14&logo=go&logoColor=white)](go.mod)
-[![License](https://img.shields.io/badge/LICENSE-MPL--2.0-A16FEE?style=for-the-badge&labelColor=0B0E14)](LICENSE)
-
-<br>
-
-📖 Primary documentation: **[简体中文（主文档）](README.zh-CN.md)** · **English** (this page)
-
-</div>
-
-
-# V2bX
-
-**V2bX** is a high-performance, multi-protocol VPN node backend designed for **XBoard**, **V2Board**, and other **UniProxy-compatible panels**.
-
-Powered by **Xray-core**, **sing-box**, and **Hysteria2** engines, V2bX provides a modern, scalable node architecture with support for advanced proxy technologies including **Reality**, **XTLS-Vision**, **Hysteria2**, and high-performance UDP transport.
-
-Built for next-generation VPN infrastructure with:
-
-- Multi-core processing
-- Advanced transport protocols
-- Anti-censorship technologies
-- High-speed UDP acceleration
-- Enterprise-level node management
-
----
-
-## 🚀 Protocol Feature Support
-
-V2bX provides unified management and advanced control features across all supported protocols.
-
-| Feature | VLESS | VMess | Trojan | Shadowsocks | Hysteria | Hysteria2 | TUIC | SOCKS | HTTP | NaiveProxy | Mieru | AnyTLS |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Automatic TLS Certificate Management | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Online User Statistics | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Routing Rules | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Custom DNS Support | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| IP Limit | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Connection Limit | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Cross-Node IP Limit | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| User-Level Speed Limit | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| UDP Relay Support | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Multi-Core Engine Support | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-
----
-
-# ✨ Features
-
-| Feature | Description |
-|---|---|
-| ⚡ **Multi-Core Architecture** | Supports **Xray-core**, **sing-box**, and **Hysteria2** engines |
-| 🔐 **Reality Support** | Native VLESS Reality with **XTLS-Vision support** |
-| 🌐 **Multi Protocol Engine** | Run different protocols using the best backend engine |
-| 🛰️ **Panel Integration** | Full XBoard / V2Board UniProxy API support |
-| 👥 **User Management** | Automatic user synchronization from panel |
-| 📊 **Traffic Reporting** | Real-time traffic and online device reporting |
-| 🚀 **UDP Acceleration** | High-performance UDP relay support |
-| 🧩 **Multi Architecture** | amd64 / arm64 / armv7 / armv6 / armv5 / s390x / riscv64 |
-| 🔒 **Certificate Support** | none / self / http / dns / reality |
-| ⚙️ **Production Ready** | Designed for large-scale VPN deployment |
-
----
-
-# 🛰️ Panel Compatibility
-
-Compatible with:
-
-- **XBoard**
-- **V2Board**
-- **UniProxy compatible panels**
-
-Supported functions:
-
-✅ Node configuration sync  
-✅ User synchronization  
-✅ Traffic statistics  
-✅ Online device reporting  
-✅ Automatic configuration updates  
-
-## 🚀 Install
-
-One-line script Supports for Ubuntu, Debian, CentOS, Alpine, and Arch; supports amd64, arm64, armv7, armv6, armv5, s390x, and riscv64 
-
-```bash
-wget -N https://raw.githubusercontent.com/Sakawat-hossain/V2bX/main/V2bX-script-master/install.sh && bash install.sh
+```sh
+curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.2.0/install.sh | sh
 ```
 
-After install, run `V2bX` for the management menu, or use the commands below. You can also build from source (see the bottom of this page).
+脚本从 GitHub Release 下载对应架构的安装包，校验 SHA-256，安装并启动 `v2bx-rust.service`。重复运行会保留节点配置并重启新版服务。原有 `V2bX` 服务、`v2bx` 命令和 `/etc/V2bX/` 配置均保留。非 root 用户可把管道末尾的 `sh` 改为 `sudo sh`。
 
-## ⚙️ Configuration
+安装后运行 `v2bx-rust`。按 **A** 新建节点，填写协议、面板地址、节点 ID 和通信密钥。端口留空即可跟随面板。按 **Ctrl+S** 保存，服务会自动加载。
 
-The default config file is `/etc/V2bX/config.json`; see [`example/config.json`](example/config.json) for a full example. The shape (keys are case-sensitive):
+| 操作 | 按键 |
+| --- | --- |
+| 选择或编辑 | ↑ ↓、Enter |
+| 复制节点 | C |
+| 切换字段或选项 | Tab、← → |
+| 启用或停用 | 空格 |
+| 删除并确认 | D、Y |
+| 退出界面，保持服务运行 | Q |
 
-```jsonc
-{
-  "Log": { "Level": "info", "Output": "" },
-  "Cores": [
-    {
-      "Type": "sing",
-      "Log": { "Level": "info", "Timestamp": true },
-      "OriginalPath": "/etc/V2bX/sing_origin.json"
-    }
-  ],
-  "Nodes": [
-    {
-      "Core": "sing",
-      "ApiHost": "https://panel.example.com",
-      "ApiKey": "panel node communication key / token",
-      "NodeID": 1,
-      "NodeType": "vless",
-      "ListenIP": "0.0.0.0",
-      "EnableSniff": true,
-      "CertConfig": { "CertMode": "none" }
-    }
-  ]
-}
+## 在 Xboard 中使用 Tsubasa
+
+### 1. 面板机
+
+已经能在「节点管理 → 新增节点 → 协议」中选择 **Tsubasa** 的面板可跳过安装。首次部署请先备份数据库。以下命令适配 Docker Compose 的 Xboard，要求主机有 Python 3、Node.js、Docker Compose 和 `curl`。将 `/root/Xboard` 换成实际 Compose 目录，默认容器为 `xboard-xboard-1`。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.2.0/install.sh | sh -s -- --xboard /root/Xboard
 ```
 
-- **`Cores`** — the cores you enable (`sing` / `xray` / `hysteria2`); each node picks one via its `Core` field.
-- **`NodeType`** — `shadowsocks` / `vless` / `vmess` / `trojan` / `hysteria2` / `socks`, matching the panel.
-- **`CertConfig.CertMode`** — `none` / `self` / `http` / `dns` / `reality`.
-- **VLESS-Reality / XTLS-Vision** — configured on the node in the panel (dest, keys, short ID, flow) and handled by the core; the agent reads it from the panel config, so you don't hand-write keys.
+此适配针对管理端入口 `assets/index-CEIYH7i8.js`。安装器检查源文件，生成带新文件名的前端资源，扩展 Xboard 的协议校验、订阅和 UniProxy，创建地址分配表，再重载 Octane。版本不匹配或已有 Compose 覆盖文件时会停止。升级面板前请阅读[兼容与回退说明](RUST.md#xboard-原生-tsubasa)。
 
-## 🛠️ Management Commands
+刷新管理后台，新增 **Tsubasa** 节点。填写域名或 IP、连接端口、服务端口、权限组和流量倍率。选择一个未被占用的私网网关，例如 `10.90.0.1/24`。每个同机节点应使用不同的网段和 UDP 端口。打开显示开关并保存，记下节点 ID。
 
-Once installed, use `v2bx` or `V2bX` from your terminal to manage the node service.
+### 2. 节点机
 
-| Command | Description |
-|---|---|
-| `v2bx` | Open interactive management menu |
-| `v2bx start` | Start V2bX service |
-| `v2bx stop` | Stop V2bX service |
-| `v2bx restart` | Restart V2bX service |
-| `v2bx status` | Check service status |
-| `v2bx log` | View live logs |
-| `v2bx update` | Update to latest version |
-| `v2bx update <version>` | Update to a specific version |
-| `v2bx generate` | Generate configuration interactively |
-| `v2bx x25519` | Generate X25519 key pair for Reality |
-| `v2bx enable` | Enable startup on boot |
-| `v2bx disable` | Disable startup on boot |
-| `v2bx uninstall` | Remove V2bX completely |
-| `v2bx version` | Display installed version |
+以下命令同时安装 V2bX Rust 和 [Tsubasa 314.03](https://github.com/AFK-in-RL/tsubasa)。上游采用 **PolyForm Noncommercial 1.0.0**，商业使用需另行获得授权。
 
-## 🧱 Build from source
-
-```bash
-# needs Go 1.26+; build tags and GOEXPERIMENT must match the Dockerfile
-GOEXPERIMENT=jsonv2 go build -trimpath \
-  -tags "sing xray hysteria2 with_quic with_grpc with_utls with_wireguard with_acme with_gvisor" \
-  -o V2bX .
+```sh
+curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.2.0/install.sh | sh -s -- --tsubasa
 ```
 
-At runtime it needs the geo data files (`geoip.dat` / `geosite.dat`, and optionally `geoip.db` / `geosite.db`) — fetched by the install script or at deploy time, not shipped in the repo.
+在 `v2bx-rust` 中选择 `tsubasa`，填写面板地址、节点 ID、通信密钥和面板中相同的 TUN 网关。确保机器支持 `/dev/net/tun` 和网络管理权限，放行服务端 UDP 端口。启动网关会启用转发和 NAT。跨主机连接面板请使用 HTTPS。
 
-## 👤 Maintainer
+### 3. 用户和计费
 
-**Sakawat Hossain**
+- 使用 Xboard 原有用户、权限组和套餐。每个用户单独认证、分配隧道 IP。通用订阅提供 `tsubasa://` 链接，支持在订阅查询参数中指定 `flag=general&types=tsubasa`。使用支持该协议的客户端导入，勿分享订阅链接。
+- 服务端按用户采集隧道收发字节，Xboard 按节点倍率入账。封禁、过期、流量用尽或移出权限组后，下次成功同步会撤销访问。没有可用用户时节点等待，不占用端口。
+- 上游单实例最多支持 **64 个有效用户**。保存时超限会提示拆分权限组。后续新增用户超过容量时，已有用户优先，超额用户暂时无法获得该节点。当前未实现按用户限速和设备数限制。
+- 旧版独立插件使用共享密码。已有插件节点升级前请在其 JSON 中加上 `"TsubasaLegacy": true`。要使用个人订阅和计费，请在原生节点管理中新建节点。
 
-## 📄 License
+## 运维
 
-Licensed under the [Mozilla Public License 2.0](LICENSE).
+```sh
+v2bx-rust list                         # 查看每个节点的状态和 PID
+v2bx-rust check                        # 校验面板配置、证书和 Tsubasa 用户
+v2bx-rust check --ports                # 启动前检查监听冲突
+v2bx-rust import /etc/V2bX/config.json # 拆分旧配置，保留原文件
+journalctl -u v2bx-rust -f             # 跟踪服务日志
+```
+
+配置目录为 `/etc/v2bx/nodes.d/`。升级或迁移时避免两个服务抢占同一端口。端口冲突时保留原监听并重试，同端口重载失败时尝试回滚。`check --ports` 也会报告本服务正在使用的端口。
+
+Rust 管理面板同步、证书校验、中文 TUI 和进程生命周期。VLESS、VMess、Shadowsocks、Trojan、Hysteria、Hysteria2、TUIC 和 AnyTLS 通过原 Go 核心运行。Tsubasa 使用独立上游程序。项目许可见 [LICENSE](LICENSE)。

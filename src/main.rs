@@ -3,6 +3,7 @@ mod panel;
 mod runtime;
 #[cfg(test)]
 mod tests;
+mod tsubasa;
 mod tui;
 
 use anyhow::{Context, Result, bail};
@@ -72,7 +73,13 @@ async fn main() -> Result<()> {
                     if n["NodeType"] == "tsubasa" && snapshot.data["enabled"] == false {
                         return Ok("面板已停用".to_owned());
                     }
-                    let p = panel::plan(&n, &snapshot.data, &runtime::state(&path)?)?;
+                    let mut p = panel::plan(&n, &snapshot.data, &runtime::state(&path)?)?;
+                    if let panel::Engine::Managed(m) = &mut p.engine {
+                        m.fetch_users(&client).await?;
+                        if m.peers.is_empty() {
+                            return Ok("没有可用用户，暂不监听".into());
+                        }
+                    }
                     if ports {
                         runtime::probe(p.addr, p.tcp, p.udp)?;
                     }

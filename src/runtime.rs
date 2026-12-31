@@ -125,6 +125,33 @@ async fn start(bin: &Path, plan: &Plan) -> Result<Child> {
             cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
             cmd
         }
+        Engine::Managed(m) => {
+            m.write()?;
+            let mut cmd = Command::new(bin.join("tsubasa-tun"));
+            cmd.env_remove("TSUBASA_PASSWORD")
+                .args([
+                    "-mode",
+                    "server",
+                    "-firewall=false",
+                    "-gateway",
+                    "-streams",
+                    "-multi",
+                    "-fec",
+                    "-listen",
+                ])
+                .arg(plan.addr.to_string())
+                .arg("-tun")
+                .arg(format!("tsb{}", m.local["NodeID"]))
+                .arg("-tun-addr")
+                .arg(&m.tun)
+                .arg("-peers")
+                .arg(m.dir.join("peers.toml"))
+                .arg("-control")
+                .arg(format!("unix:{}", m.dir.join("ctl").display()))
+                .stdin(Stdio::null())
+                .stdout(Stdio::null());
+            cmd
+        }
         Engine::Tsubasa {
             password,
             fec,
@@ -195,14 +222,23 @@ async fn start(bin: &Path, plan: &Plan) -> Result<Child> {
         .context("核心启动超时")??;
         tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
     } else {
-        for _ in 0..100 {
+        for _ in 0..if matches!(plan.engine, Engine::Managed(_)) {
+            1200
+        } else {
+            100
+        } {
             sleep(Duration::from_millis(50)).await;
             ensure!(
                 child.try_wait()?.is_none(),
                 "Tsubasa 启动失败，请检查上游、权限和监听端口"
             );
             #[cfg(target_os = "linux")]
-            if bound_udp(child.id().unwrap(), plan.addr.port()) {
+            if bound_udp(child.id().unwrap(), plan.addr.port())
+                && match &plan.engine {
+                    Engine::Managed(m) => m.control(false).await.is_ok(),
+                    _ => true,
+                }
+            {
                 return Ok(child);
             }
             #[cfg(not(target_os = "linux"))]
@@ -220,12 +256,33 @@ async fn start(bin: &Path, plan: &Plan) -> Result<Child> {
 struct Node {
     active: Option<(Plan, Child)>,
     cached: Option<Snapshot>,
+    meter: crate::tsubasa::Meter,
+    waiting: bool,
 }
 
 impl Node {
+    async fn report(&mut self, client: &Client) -> Result<()> {
+        if let Some((
+            Plan {
+                engine: Engine::Managed(m),
+                ..
+            },
+            _,
+        )) = &self.active
+        {
+            self.meter.collect(m, &m.control(false).await?, false)?;
+            m.flush(client).await?;
+        }
+        Ok(())
+    }
+
     async fn close(&mut self) {
-        if let Some((_, child)) = self.active.take() {
+        if let Some((old, child)) = self.active.take() {
             stop(child).await;
+            if let Engine::Managed(m) = old.engine {
+                let _ = fs::remove_file(m.dir.join("peers.toml"));
+                self.meter = Default::default();
+            }
         }
     }
 
@@ -235,10 +292,34 @@ impl Node {
         {
             return Ok(());
         }
+        if let Some((old, _)) = &mut self.active
+            && let (Engine::Managed(a), Engine::Managed(b)) = (&mut old.engine, &next.engine)
+            && a.local["NodeID"] == b.local["NodeID"]
+            && a.local["ApiHost"] == b.local["ApiHost"]
+            && a.tun == b.tun
+            && a.peers != b.peers
+        {
+            b.write()?;
+            let result = match b.control(true).await {
+                Ok(r) => r,
+                Err(e) => {
+                    a.write()?;
+                    return Err(e);
+                }
+            };
+            a.peers.clone_from(&b.peers);
+            self.meter.collect(b, &result["final"], true)?;
+            if *old == next {
+                return Ok(());
+            }
+        }
         let overlap = self.active.as_ref().is_some_and(|(old, _)| {
             (old.addr.port() == next.addr.port()
                 && ((old.tcp && next.tcp) || (old.udp && next.udp)))
-                || matches!(old.engine, Engine::Tsubasa { upstream: None, .. })
+                || matches!(
+                    old.engine,
+                    Engine::Tsubasa { upstream: None, .. } | Engine::Managed(_)
+                )
         });
         if !overlap {
             // Keep serving the old port until the replacement actually listens.
@@ -251,6 +332,7 @@ impl Node {
             }
             let (old, child) = self.active.take().unwrap();
             stop(child).await;
+            self.meter = Default::default();
             match start(bin, &next).await {
                 Ok(child) => self.active = Some((next, child)),
                 Err(e) => {
@@ -264,6 +346,7 @@ impl Node {
     }
 
     async fn sync(&mut self, client: &Client, bin: &Path, path: &Path, dir: &Path) -> Result<u64> {
+        self.waiting = false;
         let local = config::read(path)?;
         if local["Enabled"] == false {
             self.close().await;
@@ -275,26 +358,43 @@ impl Node {
             .or(self.cached.as_ref())
             .context("缺少面板快照")?
             .data;
-        let interval = number(&data["base_config"]["pull_interval"])
+        let mut interval = number(&data["base_config"]["pull_interval"])
             .unwrap_or(60)
             .clamp(10, 86400);
-        // A local edit clears cached before sync. Only file-backed certificates
-        // can change without a new local file or panel snapshot.
+        // File certificates and Tsubasa membership can change even on a 304.
         if fresh.is_none()
             && let Some((running, _)) = &self.active
         {
-            let recheck_cert = match &running.engine {
+            let recheck = match &running.engine {
                 Engine::Core(input, _) => input["Node"]["CertConfig"]["CertFile"].is_string(),
                 Engine::Tsubasa { .. } => false,
+                Engine::Managed(_) => true,
             };
-            if !recheck_cert {
+            if !recheck {
                 return Ok(interval);
             }
         }
         if local["NodeType"] == "tsubasa" && data["enabled"] == false {
             self.close().await;
         } else {
-            self.apply(bin, panel::plan(&local, data, dir)?).await?;
+            let mut plan = panel::plan(&local, data, dir)?;
+            if let Engine::Managed(m) = &mut plan.engine {
+                interval = interval.min(
+                    number(&data["base_config"]["push_interval"])
+                        .unwrap_or(60)
+                        .clamp(10, 3600),
+                );
+                m.fetch_users(client).await?;
+                if self.active.is_none() {
+                    m.flush(client).await?;
+                }
+                if m.peers.is_empty() {
+                    self.close().await;
+                    self.waiting = true;
+                    return Ok(interval);
+                }
+            }
+            self.apply(bin, plan).await?;
         }
         // Failed plans must be fetched again even on servers that return 304.
         if fresh.is_some() {
@@ -312,9 +412,14 @@ async fn run_node(path: PathBuf, bin: PathBuf, client: Client, mut reload: watch
     };
     let mut previous = String::new();
     loop {
-        let result = node.sync(&client, &bin, &path, &dir).await;
+        let report = node.report(&client).await;
+        let result = node
+            .sync(&client, &bin, &path, &dir)
+            .await
+            .and_then(|interval| report.map(|()| interval));
         let mut msg = match &node.active {
             Some((p, c)) => format!("运行中 {} PID {}", p.addr, c.id().unwrap_or_default()),
+            None if node.waiting => "等待可用用户".into(),
             None if result.is_ok() => "已停用".into(),
             None => "未启动".into(),
         };
@@ -337,12 +442,15 @@ async fn run_node(path: PathBuf, bin: PathBuf, client: Client, mut reload: watch
                 node.cached=None;
             },
             _=async { if let Some((_,child))=&mut node.active {let _=child.wait().await;} else {std::future::pending::<()>().await;} }=>{
-                node.active=None;
+                node.close().await;
                 let _=fs::remove_file(dir.join("status"));
                 previous.clear();
                 sleep(Duration::from_secs(2)).await;
             }
         }
+    }
+    if let Err(e) = node.report(&client).await {
+        eprintln!("{} 流量上报失败 {e:#}", path.display());
     }
     node.close().await;
     let _ = fs::remove_file(dir.join("status"));
