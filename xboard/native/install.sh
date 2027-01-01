@@ -12,7 +12,7 @@ if [ -f "$dest" ] && cmp -s .v2bx-native/override.yaml compose.override.yaml; th
     old=$(sha256sum "$dest" | cut -d' ' -f1)
     live=$(docker exec "$container" sha256sum "$service" | cut -d' ' -f1)
     [ "$old" = "$live" ] || { echo '运行中的 TsubasaService 与覆盖文件不一致，请先检查'; exit 1; }
-    if cmp -s "$here/TsubasaService.php" "$dest"; then echo 'Tsubasa 已是当前版本'; exit 0; fi
+    if cmp -s "$here/TsubasaService.php" "$dest"; then exec python3 "$here/upgrade.py" "$container"; fi
     [ "$old" = feb91a9edd919c38a4de4b9bf955da87f89e40c49a10a92fe99a356fbb0df9ac ] || { echo '保留定制的 TsubasaService，停止更新'; exit 1; }
     docker exec -i "$container" php -l < "$here/TsubasaService.php"
     cp -p "$dest" .v2bx-native/TsubasaService-0.2.0.php
@@ -28,7 +28,7 @@ if [ -f "$dest" ] && cmp -s .v2bx-native/override.yaml compose.override.yaml; th
         exit 1
     fi
     echo '已更新 Tsubasa 跨节点设备同步'
-    exit 0
+    exec python3 "$here/upgrade.py" "$container"
 fi
 for f in compose.override.yaml compose.override.yml docker-compose.override.yml docker-compose.override.yaml .v2bx-native; do
     [ ! -e "$f" ] || { echo "检测到 $f，保留现有配置并退出" >&2; exit 1; }

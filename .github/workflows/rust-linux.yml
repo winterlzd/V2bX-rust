@@ -30,7 +30,7 @@ jobs:
       - name: Toolchains
         run: |
           sudo apt-get update
-          sudo apt-get install -y musl-tools php-cli
+          sudo apt-get install -y musl-tools php-cli nftables
           rustup update stable --no-self-update
           rustup default stable
           rustup target add ${{ matrix.target }}
@@ -41,7 +41,7 @@ jobs:
           cargo test --locked
           find xboard tests -name '*.php' -print0 | xargs -0 -n1 php -l
           for f in install.sh deploy/*.sh xboard/native/install.sh; do sh -n "$f"; done
-          python3 -m py_compile tests/tsubasa_linux.py xboard/native/patch.py
+          python3 -m py_compile tests/tsubasa_linux.py xboard/native/patch.py xboard/native/upgrade.py
           rm -rf xboard/native/__pycache__
       - name: Build and run Linux binaries
         run: |

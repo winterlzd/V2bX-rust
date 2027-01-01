@@ -58,6 +58,14 @@ sudo journalctl -u v2bx-rust -f
 
 ## Xboard 原生 Tsubasa
 
+### UDP 端口跳跃
+
+从 Rust Linux 构建下载并解压 0.4.0 包。在已部署原生 Tsubasa 的节点运行包内的 `sudo sh install.sh` 并重启 `v2bx-rust`。在面板主机运行包内的 `sudo sh xboard/native/install.sh <面板目录>`。升级程序核对已知覆盖文件的摘要，为要替换的文件生成备份，在容器中检查 PHP 后重新加载 Octane。已有的标准 zdClash ClashMeta 适配会一并升级，定制版本需手动合并 `ports` 和 `hop-interval`。
+
+0.4 起，Linux 原生 Tsubasa 支持面板下发单段跳跃范围。先安装 nftables，在节点 JSON 设置 `"AllowedHopPorts":"16000-16999"` 和 `"HopInterface":"eth0"`（按公网入站网卡修改），确认这段 UDP 没有被其他服务、端口映射或节点使用，并在上游防火墙放行。再在面板将连接端口改成 `16000-16999`，服务端口仍为 `15300`，配置跳跃间隔（5–86400 秒，默认 30）。UniProxy 的 `ports` 与分享链接的 `ports` 相同，`hop_interval` 在分享链接对应 `hop-interval`。不支持跳跃的客户端可继续使用服务端口。
+
+进程在每个节点的 `inet v2bx_hop_<id>` 表中仅重定向入站本机 UDP，不接管其他防火墙规则。修改范围不重启隧道。恢复固定端口时，先在面板填写单个端口并等节点同步，再移除本机授权。升级现有面板时请备份 .v2bx-native 和 Compose 覆盖文件，更新原生适配后验证订阅，再开启跳跃。
+
 使用 [README 的一键命令](README.md#一键安装) 或解压后在面板主机执行 `sh xboard/native/install.sh /root/Xboard xboard-xboard-1`。需要与当前适配版本一致的管理前端和 PHP 文件。安装器在 Compose 目录下保存 `.v2bx-native/original/` 和 `.v2bx-native/overlay/`，生成 `compose.override.yaml`。当前容器直接更新并重载，后续默认 `docker compose up` 会挂载适配文件。显式指定 `-f` 时须同时指定两个 Compose 文件。适配文件包含本机版本的 PHP 代码，升级镜像前应先停用 Tsubasa 节点、备份数据库和覆盖目录、移走此覆盖文件并重新适配新版本。回退到未修改的镜像时可移走覆盖文件后在维护窗口重建容器，保留 `v2bx_tsubasa_peers` 地址表。回退前先从面板移除原生 Tsubasa 节点或还原匹配的数据库备份。
 
 ```json

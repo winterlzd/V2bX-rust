@@ -30,10 +30,16 @@ Redis::swap(new class {
     public function expire(...$args) {}
 });
 if (app('queue')->getDefaultDriver() !== 'sync') exit(1);
-$data = ['type'=>'tsubasa','show'=>1,'enabled'=>true,'name'=>'isolated','host'=>'192.0.2.1', 'server_port'=>15300,'port'=>'15300','rate'=>2,'group_ids'=>['19'],'protocol_settings'=>['tun_address'=>'10.9.0.1/24']];
+$data = ['type'=>'tsubasa','show'=>1,'enabled'=>true,'name'=>'isolated','host'=>'192.0.2.1', 'server_port'=>15300,'port'=>'16000-16999','rate'=>2,'group_ids'=>['19'],'protocol_settings'=>['tun_address'=>'10.9.0.1/24']];
 $rules = ServerSave::create('/', 'POST', $data)->rules();
 $node = Server::create(Validator::make($data, $rules)->validate())->refresh();
-if (!Validator::make(array_replace($data,['port'=>65536]), $rules)->fails()) exit(1);
+foreach (['15300',15300,'16000-16999'] as $port) {
+    if (Validator::make(array_replace($data,['port'=>$port]), $rules)->fails()) exit(1);
+}
+foreach ([65536,'1-2','16000-16000','17000-16000','16000-70000','1,2'] as $port) {
+    if (!Validator::make(array_replace($data,['port'=>$port]), $rules)->fails()) exit(1);
+}
+if (!Validator::make(array_replace_recursive($data,['protocol_settings'=>['hop_interval'=>4]]), $rules)->fails()) exit(1);
 foreach (range(1, 3) as $i) {
     User::create(['email'=>"case$i@example.invalid",'uuid'=>(string)Illuminate\Support\Str::uuid(),'token'=>bin2hex(random_bytes(16)),'password'=>bin2hex(random_bytes(24)),'transfer_enable'=>100000000,'group_id'=>$i===3 ? 23 : 19,'banned'=>0,'expired_at'=>time()+3600,'u'=>0,'d'=>0]);
 }

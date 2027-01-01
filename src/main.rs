@@ -1,4 +1,5 @@
 mod config;
+mod hopping;
 mod panel;
 mod runtime;
 #[cfg(test)]

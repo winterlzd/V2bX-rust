@@ -97,6 +97,10 @@ with contextlib.ExitStack() as stack:
     assert len(users) == 2 and query('link', id=3) == ''
     link = urlsplit(query('link', id=1).strip())
     assert link.scheme == 'tsubasa' and link.username == users[0]['uuid']
+    config = query('config')
+    assert link.port == int(config['server_port']) == 15300
+    assert parse_qs(link.query)['ports'][0] == config['ports'] == '16000-16999'
+    assert int(parse_qs(link.query)['hop-interval'][0]) == config['hop_interval'] == 30
     addr = parse_qs(link.query)['ip'][0]
     assert addr == users[0]['ip'] + '/24'
     print('PASS group isolation, subscription, unique users')
@@ -105,12 +109,13 @@ with contextlib.ExitStack() as stack:
     stack.callback(server.shutdown)
     node = tmp / '1.json'
     node.write_text(json.dumps(dict(ApiHost=f'http://127.0.0.1:{server.server_port}', NodeID=1,
-                                    NodeType='tsubasa', ApiKey=key, ListenIP='192.0.2.1', TunAddress='10.9.0.1/24')))
+                                    NodeType='tsubasa', ApiKey=key, HopInterface='sv',
+                                    AllowedHopPorts='16000-16999', ListenIP='192.0.2.1', TunAddress='10.9.0.1/24')))
     proc(binary, '-d', tmp, 'server', '--bin-dir', str(Path(binary).resolve().parent))
     state = tmp / '.state/1.json/status'
     wait_for(lambda: state.exists() and '运行中' in state.read_text())
     status = state.read_text()
-    proc(*ns, client_bin, '-mode', 'client', '-server', f'{link.hostname}:{link.port}',
+    proc(*ns, client_bin, '-mode', 'client', '-server', f'{link.hostname}:16017',
          '-tun-addr', addr, '-fec', env=dict(os.environ, TSUBASA_PASSWORD=link.username), stderr=sp.DEVNULL)
     time.sleep(1)
     run(*ns, 'ping', '-c', '3', '-W', '2', '10.9.0.1')
@@ -200,4 +205,5 @@ print(total)'''
     node.touch()
     wait_for(lambda: '等待可用用户' in state.read_text())
     assert query('devices') == 0
+    assert b'v2bx_hop_1' not in sp.check_output(['nft', 'list', 'tables'])
     print('PASS ban revokes active session without restarting server, last account expiry stops listener')

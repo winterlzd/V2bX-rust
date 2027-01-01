@@ -23,7 +23,7 @@ def run(action, **args):
         online.update(args['data'])
         return dict(data=True)
     elif action == 'config':
-        return dict(protocol='tsubasa', server_port=15300, tun_address='10.9.0.1/24',
+        return dict(protocol='tsubasa', server_port=15300, ports='16000-16999', hop_interval=30, tun_address='10.9.0.1/24',
                     base_config=dict(pull_interval=10, push_interval=10))
     elif action == 'user':
         users[0]['other_ips'] = remote
@@ -43,7 +43,7 @@ def run(action, **args):
     elif action == 'link':
         for user in run('user')['users']:
             if user['id'] == args['id']:
-                return f"tsubasa://{user['uuid']}@192.0.2.1:15300?ip={user['ip']}/24"
+                return f"tsubasa://{user['uuid']}@192.0.2.1:15300?ip={user['ip']}/24&ports=16000-16999&hop-interval=30"
         return ''
     elif action in ('ban','expire'):
         users[args['id']-1]['disabled'] = True

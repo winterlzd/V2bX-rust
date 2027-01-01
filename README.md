@@ -27,6 +27,8 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/V2bX-rust/rust-v0.3.1/ins
 
 ## 在 Xboard 中使用 Tsubasa
 
+端口跳跃需要 0.4.0 或更高版本。下面固定版本的下载命令用于原有单端口服务。使用跳跃功能时，从 Rust Linux 构建下载对应架构的包，按 [端口跳跃说明](RUST.md#udp-端口跳跃) 安装节点并升级面板。
+
 ### 1. 面板机
 
 先备份数据库。以下命令适配 Docker Compose 的 Xboard，要求主机有 Python 3、Node.js、Docker Compose 和 `curl`。将 `/root/Xboard` 换成实际 Compose 目录，默认容器为 `xboard-xboard-1`。从 0.2.0 升级时也要执行，才能同步其他节点已占用的设备名额。

@@ -101,6 +101,7 @@ pub struct Plan {
     pub tcp: bool,
     pub udp: bool,
     pub engine: Engine,
+    pub hopping: Option<crate::hopping::Forward>,
 }
 
 fn verify_pair(chain: &[u8], pem: &[u8]) -> Result<u64> {
@@ -254,6 +255,11 @@ pub fn plan(local: &Value, panel: &Value, state: &Path) -> Result<Plan> {
         .context("监听地址无效")?;
     let addr = SocketAddr::new(ip, port(n.get("ListenPort").unwrap_or(&p["server_port"]))?);
     let udp_only = matches!(kind, "hysteria" | "hysteria2" | "tuic" | "tsubasa");
+    let hopping = if kind == "tsubasa" && local["TsubasaLegacy"] != true {
+        crate::hopping::plan(local, &p, addr)?
+    } else {
+        None
+    };
     let engine = if kind == "tsubasa" && local["TsubasaLegacy"] != true {
         Engine::Managed(crate::tsubasa::Managed::new(local, &p, state)?)
     } else if kind == "tsubasa" {
@@ -357,6 +363,7 @@ pub fn plan(local: &Value, panel: &Value, state: &Path) -> Result<Plan> {
         addr,
         tcp: !udp_only,
         udp: udp_only || kind == "shadowsocks",
+        hopping,
         engine,
     })
 }

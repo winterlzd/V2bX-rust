@@ -259,6 +259,7 @@ struct Node {
     cached: Option<Snapshot>,
     meter: crate::tsubasa::Meter,
     devices: crate::tsubasa::Devices,
+    hopping: crate::hopping::Hopping,
     waiting: bool,
 }
 
@@ -283,6 +284,9 @@ impl Node {
     }
 
     async fn close(&mut self, client: &Client) {
+        if let Err(err) = self.hopping.apply(None).await {
+            eprintln!("清理跳跃端口失败：{err:#}");
+        }
         if let Some((old, child)) = self.active.take() {
             stop(child).await;
             if let Engine::Managed(m) = old.engine {
@@ -402,7 +406,9 @@ impl Node {
                     return Ok(interval);
                 }
             }
+            let hopping = plan.hopping.take();
             self.apply(client, bin, plan).await?;
+            self.hopping.apply(hopping).await?;
         }
         // Failed plans must be fetched again even on servers that return 304.
         if fresh.is_some() {

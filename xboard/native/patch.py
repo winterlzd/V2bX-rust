@@ -20,13 +20,23 @@ edit(model, "    public const TYPE_MIERU = 'mieru';", "    public const TYPE_MIE
 edit(model, '        self::TYPE_MIERU,', '        self::TYPE_MIERU,\n        self::TYPE_TSUBASA,')
 edit(model, '        self::TYPE_MIERU => [', '''        self::TYPE_TSUBASA => [
             'tun_address' => ['type' => 'string', 'default' => '10.90.0.1/24'],
+            'hop_interval' => ['type' => 'integer', 'default' => 30],
         ],
         self::TYPE_MIERU => [''')
 
 save = 'app/Http/Requests/Admin/ServerSave.php'
 edit(save, '        $rules = $this->getBaseRules();', r'''        $rules = $this->getBaseRules();
         if ($type === 'tsubasa') {
-            $rules['port'] = $rules['server_port'] = 'required|integer|between:1,65535';
+            $rules['server_port'] = 'required|integer|between:1,65535';
+            $rules['protocol_settings.hop_interval'] = 'sometimes|integer|between:5,86400';
+            $rules['port'] = ['required', function ($field, $value, $fail) {
+                if ((!is_string($value) && !is_int($value)) ||
+                    !preg_match('/^([1-9][0-9]{0,4})(?:-([1-9][0-9]{0,4}))?$/D', (string)$value, $match)
+                    || (int)$match[1] > 65535 || (isset($match[2]) &&
+                        ((int)$match[1] < 1024 || (int)$match[2] > 65535 || (int)$match[1] >= (int)$match[2]))) {
+                    $fail('请填写 UDP 端口，或本机授权的递增范围，例如 16000-16999');
+                }
+            }];
             $rules['host'] = ['required', 'string', 'max:253', 'regex:/^[a-zA-Z0-9.\[\]:-]+$/D'];
             $rules['group_ids.*'] = 'integer|min:1';
             $rules['group_ids'] = ['nullable', 'array', function ($field, $value, $fail) {
@@ -49,6 +59,8 @@ edit(service, "            'mieru' => [", """            'tsubasa' => [
                 ...$baseConfig,
                 'enabled' => TsubasaService::enabled($node),
                 'tun_address' => $protocolSettings['tun_address'],
+                'ports' => str_contains($node->port, '-') ? $node->port : null,
+                'hop_interval' => $protocolSettings['hop_interval'],
             ],
             'mieru' => [""")
 edit(service, "        return HookManager::filter('server.users.get', $users, $node);", """        $users = HookManager::filter('server.users.get', $users, $node);
@@ -56,6 +68,9 @@ edit(service, "        return HookManager::filter('server.users.get', $users, $n
 edit(service, '            $server->password = $server->generateServerPassword($user);', '''            if ($server->type === 'tsubasa') {
                 $peer = self::getAvailableUsers($server)->firstWhere('id', $user->id);
                 if (!$peer) return null;
+                if (isset($server->ports)) {
+                    $server->port = (int)$server->server_port;
+                }
                 $server->tun_ip = $peer->ip . '/24';
             }
             $server->password = $server->generateServerPassword($user);''')
@@ -81,6 +96,8 @@ general = 'app/Protocols/General.php'
 edit(general, '        Server::TYPE_HTTP,', '        Server::TYPE_HTTP,\n        Server::TYPE_TSUBASA,')
 edit(general, "                default => '',", r'''                Server::TYPE_TSUBASA => 'tsubasa://' . rawurlencode($item['password']) . '@'
                     . Helper::wrapIPv6($item['host']) . ':' . $item['port'] . '?ip=' . rawurlencode($item['tun_ip'])
+                    . (isset($item['ports']) ? '&ports=' . rawurlencode($item['ports'])
+                        . '&hop-interval=' . (int)$item['protocol_settings']['hop_interval'] : '')
                     . '&obfs=tls#' . rawurlencode($item['name']) . "\r\n",
                 default => '',''')
 
@@ -96,7 +113,7 @@ for old, new in [
     ('anytls:"#7E57C2"', 'tsubasa:"#087E83"'),
     ('{value:iqt.Mieru,label:rqt.find(e=>e.type===iqt.Mieru)?.label,color:sqt[iqt.Mieru]}',
      '{value:iqt.Tsubasa,label:"Tsubasa",color:sqt.tsubasa}'),
-    ('anytls:{schema:K4t(e,t),component:Z4t}', '''tsubasa:{schema:py({tun_address:cy().default("10.90.0.1/24")}),component:({form:e})=>Q.jsxs("div",{className:"space-y-2",children:[Q.jsx($y,{control:e.control,name:"tun_address",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{children:"Tsubasa · TUN 网关"}),Q.jsx(Yy,{children:Q.jsx(u8e,{...e,placeholder:"10.90.0.1/24"})})]})}),Q.jsx("p",{className:"text-xs text-muted-foreground",children:"使用独立私网 x.x.x.1/24，后端填写相同网关。按权限组同步用户，单节点最多 64 人。服务端口使用 UDP。"})]})}'''),
+    ('anytls:{schema:K4t(e,t),component:Z4t}', '''tsubasa:{schema:py({tun_address:cy().default("10.90.0.1/24"),hop_interval:dy().min(5).max(86400).default(30)}),component:({form:e})=>Q.jsxs("div",{className:"space-y-2",children:[Q.jsx($y,{control:e.control,name:"tun_address",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{children:"Tsubasa · TUN 网关"}),Q.jsx(Yy,{children:Q.jsx(u8e,{...e,placeholder:"10.90.0.1/24"})})]})}),Q.jsx($y,{control:e.control,name:"hop_interval",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{children:"跳跃间隔（秒）"}),Q.jsx(Yy,{children:Q.jsx(u8e,{...e,type:"number",min:5,max:86400,onChange:t=>e.onChange(Number(t.target.value))})})]})}),Q.jsx("p",{className:"text-xs text-muted-foreground",children:"填写与后端一致的独立私网网关，每节点最多 64 人。连接端口可填授权范围（如 16000-16999），服务端口仍填单个 UDP 端口。"})]})}'''),
 ]:
     edit(js, old, old + ',' + new)
 name = 'assets/index-tsubasa-' + hashlib.sha256(files[js].encode()).hexdigest()[:12] + '.js'
